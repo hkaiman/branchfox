@@ -328,81 +328,120 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Changes + commit -->
+                    <!-- Changes / Commit pages -->
                     <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,1,0">
                         <Grid>
                             <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="40"/>
                                 <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <DockPanel Grid.Row="0" Height="26" Margin="12,4,8,0">
-                                <TextBlock x:Name="StagedHeader" Text="Staged (0)" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
-                                <Button Content="Unstage All" Click="UnstageAll_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <ListBox Grid.Row="1" x:Name="StagedList" MaxHeight="110" Background="Transparent" BorderThickness="0"
-                                     ItemContainerStyle="{StaticResource ChangeRow}"
-                                     ItemTemplate="{StaticResource ChangeTemplate}"
-                                     SelectionChanged="StagedList_SelectionChanged"
-                                     MouseDoubleClick="StagedList_MouseDoubleClick"
-                                     PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                <ListBox.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="File history" Click="FileHistory_Click" Tag="staged"/>
-                                        <MenuItem Header="Blame" Click="Blame_Click" Tag="staged"/>
-                                        <MenuItem Header="Open file" Click="OpenFile_Click" Tag="staged"/>
-                                        <MenuItem Header="Show in folder" Click="ShowInFolder_Click" Tag="staged"/>
-                                    </ContextMenu>
-                                </ListBox.ContextMenu>
-                            </ListBox>
+                            <Border Grid.Row="0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+                                <DockPanel Margin="8,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="ChangesTabButton" Content="Changes" Click="ChangesTab_Click" Style="{StaticResource PageTab}"/>
+                                        <Button x:Name="CommitTabButton" Content="Commit" Click="CommitTab_Click" Style="{StaticResource PageTab}" Margin="4,0,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="ChangesCountText" Text="" Foreground="#5B6779" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                            </Border>
 
-                            <DockPanel Grid.Row="2" Height="26" Margin="12,4,8,0">
-                                <TextBlock x:Name="UnstagedHeader" Text="Unstaged (0)" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <Button Content="Discard All" Click="DiscardAll_Click" Style="{StaticResource LinkButton}" Foreground="#F85149" Margin="0,0,6,0"/>
-                                    <Button Content="Stage All" Click="StageAll_Click" Style="{StaticResource LinkButton}"/>
-                                </StackPanel>
-                            </DockPanel>
-                            <ListBox Grid.Row="3" x:Name="UnstagedList" Background="Transparent" BorderThickness="0"
-                                     ItemContainerStyle="{StaticResource ChangeRow}"
-                                     ItemTemplate="{StaticResource ChangeTemplate}"
-                                     SelectionChanged="UnstagedList_SelectionChanged"
-                                     MouseDoubleClick="UnstagedList_MouseDoubleClick"
-                                     PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                <ListBox.ContextMenu>
-                                    <ContextMenu Opened="UnstagedMenu_Opened">
-                                        <MenuItem x:Name="ResolveConflictMenuItem" Header="Resolve conflict…" Click="ResolveConflict_Click" Tag="unstaged"/>
-                                        <MenuItem Header="File history" Click="FileHistory_Click" Tag="unstaged"/>
-                                        <MenuItem Header="Blame" Click="Blame_Click" Tag="unstaged"/>
-                                        <MenuItem Header="Open file" Click="OpenFile_Click" Tag="unstaged"/>
-                                        <MenuItem Header="Show in folder" Click="ShowInFolder_Click" Tag="unstaged"/>
-                                        <MenuItem Header="Stash this file" Click="StashFile_Click"/>
-                                        <MenuItem Header="Discard changes" Click="DiscardChange_Click"/>
-                                    </ContextMenu>
-                                </ListBox.ContextMenu>
-                            </ListBox>
+                            <Grid Grid.Row="1">
+                                <!-- Changes page: file lists -->
+                                <Grid x:Name="ChangesPage">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <DockPanel Grid.Row="0" Height="28" Margin="12,4,8,0">
+                                        <TextBlock x:Name="StagedHeader" Text="Staged (0)" Style="{StaticResource Label}" FontSize="12.5" DockPanel.Dock="Left"/>
+                                        <Button Content="Unstage All" Click="UnstageAll_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ListBox Grid.Row="1" x:Name="StagedList" MaxHeight="150" Background="Transparent" BorderThickness="0"
+                                             ItemContainerStyle="{StaticResource ChangeRow}"
+                                             ItemTemplate="{StaticResource ChangeTemplate}"
+                                             SelectionChanged="StagedList_SelectionChanged"
+                                             MouseDoubleClick="StagedList_MouseDoubleClick"
+                                             PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="File history" Click="FileHistory_Click" Tag="staged"/>
+                                                <MenuItem Header="Blame" Click="Blame_Click" Tag="staged"/>
+                                                <MenuItem Header="Open file" Click="OpenFile_Click" Tag="staged"/>
+                                                <MenuItem Header="Show in folder" Click="ShowInFolder_Click" Tag="staged"/>
+                                            </ContextMenu>
+                                        </ListBox.ContextMenu>
+                                    </ListBox>
 
-                            <Border Grid.Row="4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,7,10,10">
-                                <StackPanel>
-                                    <DockPanel>
+                                    <DockPanel Grid.Row="2" Height="28" Margin="12,4,8,0">
+                                        <TextBlock x:Name="UnstagedHeader" Text="Unstaged (0)" Style="{StaticResource Label}" FontSize="12.5" DockPanel.Dock="Left"/>
+                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <Button Content="Discard All" Click="DiscardAll_Click" Style="{StaticResource LinkButton}" Foreground="#F85149" Margin="0,0,6,0"/>
+                                            <Button Content="Stage All" Click="StageAll_Click" Style="{StaticResource LinkButton}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ListBox Grid.Row="3" x:Name="UnstagedList" Background="Transparent" BorderThickness="0"
+                                             ItemContainerStyle="{StaticResource ChangeRow}"
+                                             ItemTemplate="{StaticResource ChangeTemplate}"
+                                             SelectionChanged="UnstagedList_SelectionChanged"
+                                             MouseDoubleClick="UnstagedList_MouseDoubleClick"
+                                             PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ContextMenu>
+                                            <ContextMenu Opened="UnstagedMenu_Opened">
+                                                <MenuItem x:Name="ResolveConflictMenuItem" Header="Resolve conflict…" Click="ResolveConflict_Click" Tag="unstaged"/>
+                                                <MenuItem Header="File history" Click="FileHistory_Click" Tag="unstaged"/>
+                                                <MenuItem Header="Blame" Click="Blame_Click" Tag="unstaged"/>
+                                                <MenuItem Header="Open file" Click="OpenFile_Click" Tag="unstaged"/>
+                                                <MenuItem Header="Show in folder" Click="ShowInFolder_Click" Tag="unstaged"/>
+                                                <MenuItem Header="Stash this file" Click="StashFile_Click"/>
+                                                <MenuItem Header="Discard changes" Click="DiscardChange_Click"/>
+                                            </ContextMenu>
+                                        </ListBox.ContextMenu>
+                                    </ListBox>
+
+                                    <Border Grid.Row="4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,8,10,10">
+                                        <Button x:Name="OpenCommitButton" Content="Review &amp; Commit" Click="OpenCommitPage_Click" Style="{StaticResource PrimaryButton}" Padding="12,7" ToolTip="Open the Commit page to write a message and commit"/>
+                                    </Border>
+                                </Grid>
+
+                                <!-- Commit page -->
+                                <Grid x:Name="CommitPage" Visibility="Collapsed" Margin="10,8,10,10">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock x:Name="CommitSummaryText" Grid.Row="0" Text="" Foreground="#8B96A8" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="2,0,2,6"/>
+
+                                    <ListBox x:Name="CommitStagedList" Grid.Row="1" Background="#0D1117" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                             ItemContainerStyle="{StaticResource ChangeRow}"
+                                             ItemTemplate="{StaticResource ChangeTemplate}"
+                                             SelectionChanged="CommitStagedList_SelectionChanged"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,6"/>
+
+                                    <DockPanel Grid.Row="2" Margin="2,2,2,6">
                                         <CheckBox x:Name="AmendCheckBox" Content="Amend last commit" Foreground="#8B96A8" FontSize="11" VerticalAlignment="Center" Checked="AmendCheckBox_Changed" Unchecked="AmendCheckBox_Changed"/>
                                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
                                             <Button x:Name="RecentButton" Content="Recent" Click="Recent_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" Margin="0,0,6,0" ToolTip="Reuse a recent commit message"/>
                                             <Button x:Name="UndoButton" Content="Undo last commit" Click="UndoLastCommit_Click" Style="{StaticResource LinkButton}" Foreground="#E3B341" ToolTip="Undo the last local commit (changes stay staged)"/>
                                         </StackPanel>
                                     </DockPanel>
-                                    <Grid Margin="0,6,0,0">
-                                        <TextBox x:Name="CommitMessageBox" AcceptsReturn="True" TextWrapping="Wrap" Height="44"
+
+                                    <Grid Grid.Row="3">
+                                        <TextBox x:Name="CommitMessageBox" AcceptsReturn="True" TextWrapping="Wrap" Height="96"
                                                  Background="#0D1117" Foreground="#E6EDF3" CaretBrush="#E6EDF3"
                                                  SelectionBrush="#2F6FEB" BorderBrush="#28323F" BorderThickness="1"
                                                  Padding="8,6" FontSize="12" VerticalScrollBarVisibility="Auto"
                                                  KeyDown="CommitMessageBox_KeyDown"/>
-                                        <TextBlock Text="Commit message…  (Ctrl+Enter to commit)" Foreground="#5B6779" FontSize="12" Margin="10,7,0,0" IsHitTestVisible="False">
+                                        <TextBlock Text="Commit message…  (Ctrl+Enter to commit)" Foreground="#5B6779" FontSize="12" Margin="10,8,0,0" IsHitTestVisible="False">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -415,9 +454,10 @@
                                             </TextBlock.Style>
                                         </TextBlock>
                                     </Grid>
-                                    <Button x:Name="CommitButton" Content="Commit" Click="Commit_Click" Style="{StaticResource PrimaryButton}" Margin="0,7,0,0" Padding="12,6"/>
-                                </StackPanel>
-                            </Border>
+
+                                    <Button x:Name="CommitButton" Grid.Row="4" Content="Commit" Click="Commit_Click" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" Padding="12,7"/>
+                                </Grid>
+                            </Grid>
                         </Grid>
                     </Border>
 

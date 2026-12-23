@@ -302,6 +302,8 @@ Remaining backlog is explicitly deferred (not blocking settlement): light/system
 - [x] Fetch/Pull/Push moved to the left of the History header (next to History count), each with an icon; right side keeps "On branch" + ahead/behind status.
 - [x] Toast notifications (bottom-right overlay in each repo view): blue info while an operation starts, green check on success ("Fetch complete · ↓2" / "· in sync" / "· no upstream configured"), red failure notice, auto-dismiss (4–5 s); plus the existing status-bar text and error dialog.
 - [x] SourceTree-style iconography (Segoe MDL2 Assets glyphs): toolbar Settings/Refresh/Hosting/Clone/Open Repo, History header + Fetch/Pull/Push, sidebar Branches/Stashes/Tags/Remotes headers.
+- [x] (v1.1.1) Taller header strip (44px), larger Fetch/Pull/Push buttons, filter boxes and sidebar section headers.
+- [x] (v1.2.0) Left panel split into **Changes** and **Commit** pages (tabs + counts): Changes page holds full-height Staged/Unstaged lists with a Review & Commit button; Commit page shows staged files list, Amend / Recent / Undo last commit, larger 96px message box, Commit button, and returns to Changes after committing; Ctrl+K "Write Commit Message" switches to the Commit page; staged-list selection shows its diff.
 
 ## Summary
 

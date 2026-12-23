@@ -38,6 +38,7 @@ public partial class RepoView : UserControl
     private DispatcherTimer? _watchTimer;
     private List<BranchInfo> _branches = new();
     private int _splitChangeCursor = -1;
+    private bool _showCommitPage;
 
     private static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".tif", ".tiff" };
 
@@ -63,6 +64,34 @@ public partial class RepoView : UserControl
     public RepoView()
     {
         InitializeComponent();
+        ShowPage(commit: false);
+    }
+
+    private void ChangesTab_Click(object sender, RoutedEventArgs e) => ShowPage(commit: false);
+
+    private void CommitTab_Click(object sender, RoutedEventArgs e) => ShowPage(commit: true);
+
+    private void OpenCommitPage_Click(object sender, RoutedEventArgs e) => ShowPage(commit: true);
+
+    private void ShowPage(bool commit)
+    {
+        _showCommitPage = commit;
+        ChangesPage.Visibility = commit ? Visibility.Collapsed : Visibility.Visible;
+        CommitPage.Visibility = commit ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePageTabs();
+    }
+
+    private void UpdatePageTabs()
+    {
+        StylePageTab(ChangesTabButton, !_showCommitPage);
+        StylePageTab(CommitTabButton, _showCommitPage);
+    }
+
+    private void StylePageTab(Button button, bool active)
+    {
+        button.Background = active ? MakeBrush("#1E2B42") : Brushes.Transparent;
+        button.Foreground = active ? MakeBrush("#E6EDF3") : MakeBrush("#8B96A8");
+        button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
     private Window? OwnerWindow => Window.GetWindow(this);
@@ -191,6 +220,7 @@ public partial class RepoView : UserControl
 
     public void CommandFocusCommitMessage()
     {
+        ShowPage(commit: true);
         CommitMessageBox.Focus();
         CommitMessageBox.CaretIndex = CommitMessageBox.Text.Length;
     }
@@ -264,6 +294,14 @@ public partial class RepoView : UserControl
         StagedHeader.Text = $"Staged ({_staged.Count})";
         UnstagedHeader.Text = $"Unstaged ({_unstaged.Count})";
         StatusChangesText.Text = $"{_staged.Count} staged · {_unstaged.Count} unstaged";
+        ChangesCountText.Text = $"{_staged.Count} staged · {_unstaged.Count} unstaged";
+        CommitStagedList.ItemsSource = _staged;
+        var branch = _currentBranch.Length > 0 ? _currentBranch : "repository";
+        CommitSummaryText.Text = _staged.Count > 0
+            ? $"Commit to {branch} · {_staged.Count} file{(_staged.Count == 1 ? "" : "s")} staged"
+            : "No staged files — stage changes on the Changes page first.";
+        CommitTabButton.Content = _staged.Count > 0 ? $"Commit ({_staged.Count})" : "Commit";
+        OpenCommitButton.Content = _staged.Count > 0 ? $"Review & Commit ({_staged.Count})" : "Review & Commit";
         UpdateCommitButtonLabel();
 
         var dirty = _staged.Count + _unstaged.Count > 0;
@@ -896,6 +934,23 @@ public partial class RepoView : UserControl
         }
     }
 
+    private void CommitStagedList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (CommitStagedList.SelectedItem is not FileChange change)
+            return;
+
+        CommitDetailsPanel.Visibility = Visibility.Collapsed;
+
+        try
+        {
+            ShowFileDiff(change, staged: true);
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
     private void UnstagedList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (UnstagedList.SelectedItem is not FileChange change)
@@ -1031,6 +1086,7 @@ public partial class RepoView : UserControl
             _draftBeforeAmend = "";
             AmendCheckBox.IsChecked = false;
             CommitMessageBox.Clear();
+            ShowPage(commit: false);
             ClearDiff();
             ReloadAll();
             ShowOperationDone(amending ? "Commit amended" : "Committed");
