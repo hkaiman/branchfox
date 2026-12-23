@@ -785,6 +785,7 @@ public sealed class GitService : IDisposable
         {
             Sha = c.Sha,
             Summary = c.MessageShort ?? "",
+            FullMessage = (c.Message ?? "").TrimEnd(),
             AuthorName = c.Author.Name,
         }).ToList();
     }
@@ -797,15 +798,31 @@ public sealed class GitService : IDisposable
         if (GetStagedChanges().Count + GetUnstagedChanges().Count > 0)
             throw new InvalidOperationException("Commit or stash your changes before starting an interactive rebase.");
 
+        var dir = Path.Combine(Path.GetTempPath(), $"branchfox-rebase-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        var todoFile = Path.Combine(dir, "todo");
+        var scriptFile = Path.Combine(dir, "sequence.sh");
         var todo = new StringBuilder();
-        foreach (var item in items)
-            todo.Append(item.Action).Append(' ').Append(item.Sha).Append('\n');
 
-        var dir = Path.GetTempPath();
-        var id = Guid.NewGuid().ToString("N");
-        var todoFile = Path.Combine(dir, $"branchfox-{id}.todo");
-        var scriptFile = Path.Combine(dir, $"branchfox-{id}.sh");
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (item.Action == "reword")
+            {
+                var messageFile = Path.Combine(dir, $"message-{i}.txt");
+                var message = (item.NewMessage ?? item.Summary).Replace("\r\n", "\n").TrimEnd() + "\n";
+                File.WriteAllText(messageFile, message, new UTF8Encoding(false));
+                var messagePath = messageFile.Replace('\\', '/');
+                todo.Append("pick ").Append(item.Sha).Append('\n');
+                todo.Append("exec git commit --amend -F '").Append(messagePath).Append("'\n");
+            }
+            else
+            {
+                todo.Append(item.Action).Append(' ').Append(item.Sha).Append('\n');
+            }
+        }
 
+        var started = false;
         try
         {
             File.WriteAllText(todoFile, todo.ToString(), new UTF8Encoding(false));
@@ -816,15 +833,32 @@ public sealed class GitService : IDisposable
             {
                 ["GIT_SEQUENCE_EDITOR"] = scriptFile.Replace('\\', '/'),
             };
+            started = true;
             GitRunner.RunAsync(new[] { "rebase", "-i", baseSha }, RepoPath, null, default, env).GetAwaiter().GetResult();
         }
-        finally
+        catch
         {
-            try { if (File.Exists(todoFile)) File.Delete(todoFile); } catch { }
-            try { if (File.Exists(scriptFile)) File.Delete(scriptFile); } catch { }
+            var keep = started && (Directory.Exists(Path.Combine(repo.Info.Path, "rebase-merge")) ||
+                                   Directory.Exists(Path.Combine(repo.Info.Path, "rebase-apply")));
+            if (!keep)
+                TryDeleteDirectory(dir);
+            throw;
         }
 
+        TryDeleteDirectory(dir);
         RefreshRepository();
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+        }
     }
 
     public ConflictVersions GetConflictVersions(string path)

@@ -24,6 +24,7 @@ internal static class Program
             ("Tags, stashes, commit details", TagsStashesFlow),
             ("Worktrees: add, list, remove", WorktreesFlow),
             ("Interactive rebase: reorder, fixup, drop", InteractiveRebaseFlow),
+            ("Interactive rebase: reword commit message", InteractiveRebaseRewordFlow),
             ("Headless XAML: views and dialogs instantiate", HeadlessXamlFlow),
         };
 
@@ -403,6 +404,41 @@ internal static class Program
         Assert(File.Exists(Path.Combine(root, "b.txt")) && File.Exists(Path.Combine(root, "d.txt")), "B and D changes should be kept");
         Assert(!File.Exists(Path.Combine(root, "c.txt")), "C should be dropped");
         Assert(g.GetOperationState() == BranchFox.Models.RepoOperation.None, "rebase should be complete");
+    }
+
+    private static void InteractiveRebaseRewordFlow()
+    {
+        var root = NewScratchRepo("reword");
+        using var g = new GitService();
+        g.Open(root);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "a\n");
+        g.Stage("a.txt");
+        g.Commit("A");
+        var shaA = g.GetBranches().Single(b => b.IsCurrent).TipSha!;
+
+        File.WriteAllText(Path.Combine(root, "b.txt"), "b\n");
+        g.Stage("b.txt");
+        g.Commit("B old message");
+
+        File.WriteAllText(Path.Combine(root, "c.txt"), "c\n");
+        g.Stage("c.txt");
+        g.Commit("C");
+
+        var range = g.GetCommitsForInteractiveRebase(shaA);
+        Assert(range.Count == 2 && range[0].Summary == "B old message" && range[0].FullMessage.Contains("B old message"), "range should contain B then C with full message");
+
+        var plan = new List<BranchFox.Models.RebaseTodoItem>
+        {
+            new() { Action = "reword", Sha = range[0].Sha, Summary = "B old message", NewMessage = "B reworded\n\nbody line" },
+            new() { Action = "pick", Sha = range[1].Sha, Summary = "C" },
+        };
+        g.StartInteractiveRebase(shaA, plan);
+
+        var log = g.GetCommits();
+        Assert(log.Count == 3, "commit count should remain 3");
+        Assert(log[1].Summary == "B reworded", $"reworded summary expected, got '{log[1].Summary}'");
+        var details = g.GetCommitDetails(log[1].Sha);
+        Assert(details.FullMessage.Contains("B reworded") && details.FullMessage.Contains("body line"), "reworded body should be stored");
     }
 
     private static void HeadlessXamlFlow()

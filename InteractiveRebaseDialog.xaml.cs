@@ -11,6 +11,7 @@ public partial class InteractiveRebaseDialog : Window
     private sealed class TodoRow : INotifyPropertyChanged
     {
         private static readonly Brush PickBrush = MakeBrush("#C9D1D9");
+        private static readonly Brush RewordBrush = MakeBrush("#BC8CFF");
         private static readonly Brush FoldBrush = MakeBrush("#E3B341");
         private static readonly Brush DropBrush = MakeBrush("#F85149");
 
@@ -19,6 +20,8 @@ public partial class InteractiveRebaseDialog : Window
         public string Sha { get; init; } = "";
         public string ShortSha { get; init; } = "";
         public string Summary { get; init; } = "";
+        public string FullMessage { get; init; } = "";
+        public string? NewMessage { get; set; }
 
         public string Action
         {
@@ -36,6 +39,7 @@ public partial class InteractiveRebaseDialog : Window
 
         public string ActionLabel => _action switch
         {
+            "reword" => "Reword",
             "squash" => "Squash",
             "fixup" => "Fixup",
             "drop" => "Drop",
@@ -44,6 +48,7 @@ public partial class InteractiveRebaseDialog : Window
 
         public Brush ActionBrush => _action switch
         {
+            "reword" => RewordBrush,
             "squash" or "fixup" => FoldBrush,
             "drop" => DropBrush,
             _ => PickBrush,
@@ -73,6 +78,7 @@ public partial class InteractiveRebaseDialog : Window
             Sha = c.Sha,
             ShortSha = c.ShortSha,
             Summary = c.Summary,
+            FullMessage = c.FullMessage,
         }).ToList();
         TodosList.ItemsSource = _rows;
     }
@@ -88,13 +94,29 @@ public partial class InteractiveRebaseDialog : Window
         if (sender is not Button { DataContext: TodoRow row })
             return;
 
-        row.Action = row.Action switch
+        var next = row.Action switch
         {
-            "pick" => "squash",
+            "pick" => "reword",
+            "reword" => "squash",
             "squash" => "fixup",
             "fixup" => "drop",
             _ => "pick",
         };
+
+        if (next == "reword")
+        {
+            var message = Prompt.ShowMultiline(this, "Reword commit", $"New message for {row.ShortSha}:", row.NewMessage ?? row.FullMessage);
+            if (message == null)
+                return;
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                ShowError("The commit message cannot be empty.");
+                return;
+            }
+            row.NewMessage = message.TrimEnd();
+        }
+
+        row.Action = next;
     }
 
     private void Up_Click(object sender, RoutedEventArgs e) => Move(sender, -1);
@@ -130,7 +152,7 @@ public partial class InteractiveRebaseDialog : Window
             return;
         }
 
-        Plan = _rows.Select(r => new RebaseTodoItem { Action = r.Action, Sha = r.Sha, Summary = r.Summary }).ToList();
+        Plan = _rows.Select(r => new RebaseTodoItem { Action = r.Action, Sha = r.Sha, Summary = r.Summary, NewMessage = r.Action == "reword" ? r.NewMessage : null }).ToList();
         DialogResult = true;
     }
 

@@ -262,13 +262,14 @@ Research round 2 against 2026 Git-client/diff UX (GitClear, hideGit UI spec, Git
 - [x] Tabs: drag-reorder (drop before/after based on pointer side), middle-click close, amber dirty dot driven by repo changes, tabs persisted in new order.
 - [x] Command palette: fuzzy subsequence matching with scoring, category labels (Repo / Git / View), recent-command ordering persisted in settings, F7 / Shift+F7 commands.
 - [x] Built-in conflict resolver (`ConflictResolverDialog`): per conflicted file shows Ours (HEAD) vs Theirs (incoming) side-by-side, "Take ours / theirs / both / theirs-then-ours" actions, editable resolved result, Save writes the file and stages it (marking resolved); right-click a `U` file → "Resolve conflict…"; works with merge / rebase / cherry-pick / revert flows.
-- [x] Interactive rebase (`InteractiveRebaseDialog`, right-click a commit → "Interactive rebase from here…"): oldest-first todo list with click-to-cycle actions Pick / Squash / Fixup / Drop, ↑/↓ reorder, validation (first remaining must be Pick, at least one commit remains); runs `git rebase -i <base>` with a generated sequence editor (system Git), conflicts reuse the operation banner Continue/Abort + conflict resolver workaround; merge commits in the range and dirty worktrees are rejected with clear messages. Reword is deferred.
+- [x] Interactive rebase (`InteractiveRebaseDialog`, right-click a commit → "Interactive rebase from here…"): oldest-first todo list with click-to-cycle actions Pick / Reword / Squash / Fixup / Drop, ↑/↓ reorder, validation (first remaining must be Pick or Reword, at least one commit remains); runs `git rebase -i <base>` with a generated sequence editor (system Git); conflicts reuse the operation banner Continue/Abort + conflict resolver; merge commits in the range and dirty worktrees are rejected with clear messages.
+- [x] Reword (v0.7.0): cycling to Reword opens a multiline message editor (`Prompt.ShowMultiline`); rebase executes a generated `exec git commit --amend -F '<message-file>'` line after picking that commit, so no interactive editor is needed and message files survive conflict pauses for Continue.
 - [x] Selected diff lines get a left accent margin marker in addition to the brightened row highlight.
-- [x] Tests: 12/12 passing — merge-conflict versions + write-resolved, interactive rebase (reorder + fixup + drop → 2 commits, C dropped, B folded), headless XAML for the new dialogs.
+- [x] Tests: 13/13 passing — merge-conflict versions + write-resolved, interactive rebase (reorder + fixup + drop → 2 commits, C dropped, B folded), reword message (summary + body kept), headless XAML for the new dialogs.
 
 **Backlog from research (not yet implemented):**
 
-- P1 remaining: Light/Dark/System theme + focus rings + high contrast; sidebar section layout consolidation; interactive rebase Reword/multi-line conflict orchestration.
+- P1 remaining: Light/Dark/System theme + focus rings + high contrast; sidebar section layout consolidation.
 - P2: PR review across hosts, submodules/LFS/GPG panels, operation history/undo-redo toasts, multi-window, Mica/Fluent title bar, AI commit messages, large-diff paging, collapsible unchanged context.
 
 ## Summary
@@ -284,7 +285,7 @@ Research round 2 against 2026 Git-client/diff UX (GitClear, hideGit UI spec, Git
 | 6 | Tests, settings, file watching, logging, installer | Complete (light theme deferred) |
 | 7 | GitHub/GitLab providers, worktrees | Partial (v0.3.0) |
 | UI P0 | Diff hunk bars, word diff, gutters, multi-line staging, discard hunk, sidebar/shortcut polish | Complete (v0.4.0) |
-| UI P1 | Drag/middle-click tabs + dirty dot, fuzzy palette, built-in conflict resolver, interactive rebase (pick/squash/fixup/drop/reorder) | Partial (v0.6.0) |
+| UI P1 | Drag/middle-click tabs + dirty dot, fuzzy palette, built-in conflict resolver, interactive rebase (pick/reword/squash/fixup/drop/reorder), line markers | Partial (v0.7.0) |
 | 7+ | PR review, submodules/LFS/signing, interactive rebase, multi-window, light theme, conflict resolver | Deferred |
 
 **Current backlog (not scheduled):** PR review across hosts, submodules / Git LFS / GPG signing, interactive rebase UI, multi-window + drag-reorder tabs, built-in conflict resolver, light theme, 50k-commit benchmark, compiling the Inno Setup installer, AI-assisted commit messages.

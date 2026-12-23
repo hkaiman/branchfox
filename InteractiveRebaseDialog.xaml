@@ -42,7 +42,7 @@
 
         <Border Grid.Row="1" Background="#11161E" BorderBrush="#1C2330" BorderThickness="0,0,0,1" Padding="16,8">
             <TextBlock Foreground="#6E7A8C" FontSize="11" TextWrapping="Wrap"
-                       Text="Oldest first. Click the action to cycle Pick → Squash → Fixup → Drop; use ↑ / ↓ to reorder. Squash/Fixup fold a commit into the previous one; Drop removes the commit. Conflicts open the usual resolve banner with Continue / Abort after you start."/>
+                       Text="Oldest first. Click the action to cycle Pick → Reword → Squash → Fixup → Drop; use ↑ / ↓ to reorder. Reword opens a message editor; Squash/Fixup fold a commit into the previous one; Drop removes the commit. Conflicts open the resolve banner with Continue / Abort."/>
         </Border>
 
         <ListBox x:Name="TodosList" Grid.Row="2" Background="#12171F" BorderThickness="0"
@@ -59,7 +59,7 @@
                             <ColumnDefinition Width="28"/>
                         </Grid.ColumnDefinitions>
                         <Button Grid.Column="0" Content="{Binding ActionLabel}" Foreground="{Binding ActionBrush}" Style="{StaticResource GhostButton}"
-                                Padding="4,2" FontSize="11" Click="Action_Click" ToolTip="Click to cycle: Pick → Squash → Fixup → Drop"/>
+                                Padding="4,2" FontSize="11" Click="Action_Click" ToolTip="Click to cycle: Pick → Reword → Squash → Fixup → Drop"/>
                         <TextBlock Grid.Column="1" Text="{Binding ShortSha}" Foreground="#6E7A8C" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="2" Text="{Binding Summary}" Foreground="#C9D1D9" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0,8,0"/>
                         <Button Grid.Column="3" Content="↑" Click="Up_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" Padding="4,2" ToolTip="Move up (earlier)"/>
