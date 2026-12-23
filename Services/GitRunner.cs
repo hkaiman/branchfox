@@ -14,7 +14,8 @@ public static class GitRunner
         IEnumerable<string> args,
         string? workingDirectory = null,
         Action<string>? onLine = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IDictionary<string, string>? extraEnvironment = null)
     {
         var psi = new ProcessStartInfo
         {
@@ -54,6 +55,11 @@ public static class GitRunner
                 psi.Environment[$"GIT_CONFIG_KEY_{i}"] = gitConfigs[i].Key;
                 psi.Environment[$"GIT_CONFIG_VALUE_{i}"] = gitConfigs[i].Value;
             }
+        }
+        if (extraEnvironment != null)
+        {
+            foreach (var pair in extraEnvironment)
+                psi.Environment[pair.Key] = pair.Value;
         }
 
         using var process = new Process { StartInfo = psi };

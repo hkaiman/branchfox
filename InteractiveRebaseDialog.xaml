@@ -1,0 +1,82 @@
+<Window x:Class="BranchFox.InteractiveRebaseDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Interactive Rebase" Width="800" Height="600" MinWidth="680" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="#0F1117" FontFamily="Segoe UI"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="TodoRowStyle" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}" BorderBrush="#1C2330" BorderThickness="0,0,0,1">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#1A2230"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#12171F" BorderBrush="#1C2330" BorderThickness="0,0,0,1" Padding="16,12">
+            <StackPanel>
+                <TextBlock Text="Interactive rebase" Foreground="#E6EDF3" FontSize="14" FontWeight="SemiBold"/>
+                <TextBlock x:Name="BaseText" Text="" Foreground="#8B96A8" FontSize="11" Margin="0,3,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Background="#11161E" BorderBrush="#1C2330" BorderThickness="0,0,0,1" Padding="16,8">
+            <TextBlock Foreground="#6E7A8C" FontSize="11" TextWrapping="Wrap"
+                       Text="Oldest first. Click the action to cycle Pick → Squash → Fixup → Drop; use ↑ / ↓ to reorder. Squash/Fixup fold a commit into the previous one; Drop removes the commit. Conflicts open the usual resolve banner with Continue / Abort after you start."/>
+        </Border>
+
+        <ListBox x:Name="TodosList" Grid.Row="2" Background="#12171F" BorderThickness="0"
+                 ItemContainerStyle="{StaticResource TodoRowStyle}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="72"/>
+                            <ColumnDefinition Width="62"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="28"/>
+                            <ColumnDefinition Width="28"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Content="{Binding ActionLabel}" Foreground="{Binding ActionBrush}" Style="{StaticResource GhostButton}"
+                                Padding="4,2" FontSize="11" Click="Action_Click" ToolTip="Click to cycle: Pick → Squash → Fixup → Drop"/>
+                        <TextBlock Grid.Column="1" Text="{Binding ShortSha}" Foreground="#6E7A8C" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Summary}" Foreground="#C9D1D9" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0,8,0"/>
+                        <Button Grid.Column="3" Content="↑" Click="Up_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" Padding="4,2" ToolTip="Move up (earlier)"/>
+                        <Button Grid.Column="4" Content="↓" Click="Down_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" Padding="4,2" ToolTip="Move down (later)"/>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <Border Grid.Row="3" Background="#12171F" BorderBrush="#1C2330" BorderThickness="0,1,0,0" Padding="16,10">
+            <DockPanel>
+                <TextBlock x:Name="ErrorText" Foreground="#F85149" FontSize="11.5" VerticalAlignment="Center" TextWrapping="Wrap" DockPanel.Dock="Left" Visibility="Collapsed"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                    <Button Content="Cancel" Click="Cancel_Click" Style="{StaticResource GhostButton}" Margin="0,0,8,0" Padding="14,7" IsCancel="True"/>
+                    <Button Content="Start rebase" Click="Start_Click" Style="{StaticResource PrimaryButton}" Padding="16,7" IsDefault="True"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -1589,6 +1589,52 @@ public partial class RepoView : UserControl
         await RunGitCommandAsync("Cherry-picking…", new[] { "cherry-pick", commit.Sha }, $"Cherry-picked {commit.ShortSha}");
     }
 
+    private async void CommitInteractiveRebase_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || CommitsList.SelectedItem is not CommitNode commit)
+            return;
+
+        var owner = OwnerWindow;
+        if (owner == null)
+            return;
+
+        List<RebaseCommitInfo> commits;
+        try
+        {
+            commits = _git.GetCommitsForInteractiveRebase(commit.Sha);
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+            return;
+        }
+
+        try
+        {
+            if (_git.GetStagedChanges().Count + _git.GetUnstagedChanges().Count > 0)
+            {
+                ShowError(new InvalidOperationException("Commit or stash your changes before starting an interactive rebase."));
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+            return;
+        }
+
+        var dialog = new InteractiveRebaseDialog(commit.ShortSha, commits) { Owner = owner };
+        if (dialog.ShowDialog() != true || dialog.Plan == null || dialog.Plan.Count == 0)
+            return;
+
+        var baseSha = commit.Sha;
+        var plan = dialog.Plan;
+        await RunGitOperationAsync(
+            "Interactive rebasing…",
+            (progress, ct) => Task.Run(() => _git.StartInteractiveRebase(baseSha, plan)),
+            "Interactive rebase complete");
+    }
+
     private async void CommitRevert_Click(object sender, RoutedEventArgs e)
     {
         if (!_git.IsOpen || _busy || CommitsList.SelectedItem is not CommitNode commit)

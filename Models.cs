@@ -172,6 +172,21 @@ public sealed class ConflictVersions
     public string? Theirs { get; init; }
 }
 
+public sealed class RebaseCommitInfo
+{
+    public string Sha { get; init; } = "";
+    public string ShortSha => Sha.Length >= 7 ? Sha[..7] : Sha;
+    public string Summary { get; init; } = "";
+    public string AuthorName { get; init; } = "";
+}
+
+public sealed class RebaseTodoItem
+{
+    public string Action { get; init; } = "pick";
+    public string Sha { get; init; } = "";
+    public string Summary { get; init; } = "";
+}
+
 public sealed class StashInfo
 {
     public string Ref { get; init; } = "";

@@ -23,6 +23,7 @@ internal static class Program
             ("Bitbucket parse + error mapping", BitbucketFlow),
             ("Tags, stashes, commit details", TagsStashesFlow),
             ("Worktrees: add, list, remove", WorktreesFlow),
+            ("Interactive rebase: reorder, fixup, drop", InteractiveRebaseFlow),
             ("Headless XAML: views and dialogs instantiate", HeadlessXamlFlow),
         };
 
@@ -362,6 +363,48 @@ internal static class Program
         Assert(g.GetWorktrees().Count == 1, "worktree should be removed");
     }
 
+    private static void InteractiveRebaseFlow()
+    {
+        var root = NewScratchRepo("rebase");
+        using var g = new GitService();
+        g.Open(root);
+
+        File.WriteAllText(Path.Combine(root, "a.txt"), "a\n");
+        g.Stage("a.txt");
+        g.Commit("A");
+        var shaA = g.GetBranches().Single(b => b.IsCurrent).TipSha!;
+
+        File.WriteAllText(Path.Combine(root, "b.txt"), "b\n");
+        g.Stage("b.txt");
+        g.Commit("B");
+
+        File.WriteAllText(Path.Combine(root, "c.txt"), "c\n");
+        g.Stage("c.txt");
+        g.Commit("C");
+
+        File.WriteAllText(Path.Combine(root, "d.txt"), "d\n");
+        g.Stage("d.txt");
+        g.Commit("D");
+
+        var range = g.GetCommitsForInteractiveRebase(shaA);
+        Assert(range.Count == 3 && range[0].Summary == "B" && range[1].Summary == "C" && range[2].Summary == "D", "range should be oldest-first B,C,D");
+
+        var plan = new List<BranchFox.Models.RebaseTodoItem>
+        {
+            new() { Action = "pick", Sha = range[2].Sha, Summary = "D" },
+            new() { Action = "fixup", Sha = range[0].Sha, Summary = "B" },
+            new() { Action = "drop", Sha = range[1].Sha, Summary = "C" },
+        };
+        g.StartInteractiveRebase(shaA, plan);
+
+        var log = g.GetCommits();
+        Assert(log.Count == 2, $"expected 2 commits after rebase, got {log.Count}");
+        Assert(log[0].Summary == "D", $"expected D on top, got {log[0].Summary}");
+        Assert(File.Exists(Path.Combine(root, "b.txt")) && File.Exists(Path.Combine(root, "d.txt")), "B and D changes should be kept");
+        Assert(!File.Exists(Path.Combine(root, "c.txt")), "C should be dropped");
+        Assert(g.GetOperationState() == BranchFox.Models.RepoOperation.None, "rebase should be complete");
+    }
+
     private static void HeadlessXamlFlow()
     {
         var app = new App();
@@ -374,6 +417,11 @@ internal static class Program
         _ = new CloneDialog("C:\\temp");
         _ = new WorktreesDialog("C:\\temp", new GitService());
         _ = new ConflictResolverDialog(new BranchFox.Models.ConflictVersions { Path = "a.txt", Ours = "ours\n", Theirs = "theirs\n" });
+        _ = new InteractiveRebaseDialog("abc1234", new List<BranchFox.Models.RebaseCommitInfo>
+        {
+            new() { Sha = "1111111111", Summary = "one" },
+            new() { Sha = "2222222222", Summary = "two" },
+        });
 
         var block = new System.Windows.Controls.TextBlock();
         BranchFox.Controls.InlineBinder.SetSegments(block, new List<BranchFox.Models.DiffSegment>

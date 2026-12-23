@@ -757,6 +757,76 @@ public sealed class GitService : IDisposable
             Commands.Checkout(repo, branch);
     }
 
+    public List<RebaseCommitInfo> GetCommitsForInteractiveRebase(string baseSha)
+    {
+        var repo = RequireRepo();
+        var head = repo.Head.Tip ?? throw new InvalidOperationException("There are no commits to rebase.");
+        var baseCommit = repo.Lookup<Commit>(baseSha) ?? throw new InvalidOperationException("Base commit was not found.");
+        if (head.Sha == baseCommit.Sha)
+            throw new InvalidOperationException("There are no commits after that commit.");
+
+        var collected = new List<Commit>();
+        Commit? current = head;
+        while (current != null)
+        {
+            if (current.Sha == baseCommit.Sha)
+                break;
+            if (current.Parents.Count() > 1)
+                throw new InvalidOperationException("Interactive rebase over merge commits is not supported yet. Pick a commit after the last merge.");
+            collected.Add(current);
+            current = current.Parents.FirstOrDefault();
+        }
+
+        if (current == null)
+            throw new InvalidOperationException("The selected commit is not an ancestor of HEAD.");
+
+        collected.Reverse();
+        return collected.Select(c => new RebaseCommitInfo
+        {
+            Sha = c.Sha,
+            Summary = c.MessageShort ?? "",
+            AuthorName = c.Author.Name,
+        }).ToList();
+    }
+
+    public void StartInteractiveRebase(string baseSha, IReadOnlyList<RebaseTodoItem> items)
+    {
+        var repo = RequireRepo();
+        if (items.Count == 0)
+            throw new InvalidOperationException("The rebase plan is empty.");
+        if (GetStagedChanges().Count + GetUnstagedChanges().Count > 0)
+            throw new InvalidOperationException("Commit or stash your changes before starting an interactive rebase.");
+
+        var todo = new StringBuilder();
+        foreach (var item in items)
+            todo.Append(item.Action).Append(' ').Append(item.Sha).Append('\n');
+
+        var dir = Path.GetTempPath();
+        var id = Guid.NewGuid().ToString("N");
+        var todoFile = Path.Combine(dir, $"branchfox-{id}.todo");
+        var scriptFile = Path.Combine(dir, $"branchfox-{id}.sh");
+
+        try
+        {
+            File.WriteAllText(todoFile, todo.ToString(), new UTF8Encoding(false));
+            var todoForShell = todoFile.Replace('\\', '/');
+            File.WriteAllText(scriptFile, $"#!/bin/sh\ncp -f '{todoForShell}' \"$1\"\n", new UTF8Encoding(false));
+
+            var env = new Dictionary<string, string>
+            {
+                ["GIT_SEQUENCE_EDITOR"] = scriptFile.Replace('\\', '/'),
+            };
+            GitRunner.RunAsync(new[] { "rebase", "-i", baseSha }, RepoPath, null, default, env).GetAwaiter().GetResult();
+        }
+        finally
+        {
+            try { if (File.Exists(todoFile)) File.Delete(todoFile); } catch { }
+            try { if (File.Exists(scriptFile)) File.Delete(scriptFile); } catch { }
+        }
+
+        RefreshRepository();
+    }
+
     public ConflictVersions GetConflictVersions(string path)
     {
         var repo = RequireRepo();

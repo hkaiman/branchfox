@@ -260,6 +260,7 @@
                                     <ContextMenu>
                                         <MenuItem Header="Cherry-pick commit" Click="CommitCherryPick_Click"/>
                                         <MenuItem Header="Revert commit" Click="CommitRevert_Click"/>
+                                        <MenuItem Header="Interactive rebase from here…" Click="CommitInteractiveRebase_Click"/>
                                     </ContextMenu>
                                 </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
@@ -453,10 +454,12 @@
                                                     <Grid>
                                                         <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                                                         <Border x:Name="Sel" Background="#26FFFFFF" Visibility="Collapsed" IsHitTestVisible="False"/>
+                                                        <Border x:Name="Marker" Width="3" HorizontalAlignment="Left" Background="#4C8DFF" Visibility="Collapsed" IsHitTestVisible="False"/>
                                                     </Grid>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsSelected" Value="True">
                                                             <Setter TargetName="Sel" Property="Visibility" Value="Visible"/>
+                                                            <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
                                                         </Trigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
