@@ -28,6 +28,138 @@ public sealed class GitService : IDisposable
 
     private Repository RequireRepo() => _repo ?? throw new InvalidOperationException("No repository is open.");
 
+    public void RefreshRepository()
+    {
+        var path = RepoPath;
+        if (string.IsNullOrEmpty(path))
+            return;
+        _repo?.Dispose();
+        _repo = null;
+        Open(path);
+    }
+
+    public List<RemoteInfo> GetRemotes()
+    {
+        var repo = RequireRepo();
+        return repo.Network.Remotes
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(r => new RemoteInfo { Name = r.Name, Url = r.Url })
+            .ToList();
+    }
+
+    public List<RemoteBranchInfo> GetRemoteBranches()
+    {
+        var repo = RequireRepo();
+        var remotes = repo.Network.Remotes.ToList();
+        var result = new List<RemoteBranchInfo>();
+
+        foreach (var branch in repo.Branches.Where(b => b.IsRemote))
+        {
+            if (branch.FriendlyName.EndsWith("/HEAD", StringComparison.Ordinal))
+                continue;
+
+            var remote = remotes.FirstOrDefault(r =>
+                branch.FriendlyName.StartsWith(r.Name + "/", StringComparison.Ordinal));
+            var shortName = remote != null ? branch.FriendlyName[(remote.Name.Length + 1)..] : branch.FriendlyName;
+
+            result.Add(new RemoteBranchInfo
+            {
+                FriendlyName = branch.FriendlyName,
+                RemoteName = remote?.Name ?? "",
+                ShortName = shortName,
+                TipSha = branch.Tip?.Sha ?? "",
+            });
+        }
+
+        return result
+            .OrderBy(b => b.RemoteName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(b => b.ShortName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public SyncStatus GetSyncStatus()
+    {
+        var repo = RequireRepo();
+        var head = repo.Head;
+        if (repo.Info.IsHeadUnborn || head.Tip == null || !head.IsTracking)
+            return new SyncStatus();
+
+        try
+        {
+            var details = head.TrackingDetails;
+            return new SyncStatus
+            {
+                HasUpstream = true,
+                Ahead = details.AheadBy ?? 0,
+                Behind = details.BehindBy ?? 0,
+            };
+        }
+        catch
+        {
+            return new SyncStatus();
+        }
+    }
+
+    public PushInfo GetPushInfo()
+    {
+        var repo = RequireRepo();
+        if (repo.Info.IsHeadUnborn || repo.Head.Tip == null)
+            throw new InvalidOperationException("Nothing to push yet: there are no commits on this branch.");
+        if (repo.Info.IsHeadDetached)
+            throw new InvalidOperationException("Detached HEAD: checkout a branch before pushing.");
+
+        var head = repo.Head;
+        if (head.IsTracking)
+            return new PushInfo { Branch = head.FriendlyName, Remote = null, SetUpstream = false };
+
+        var remote = repo.Network.Remotes["origin"]?.Name
+            ?? repo.Network.Remotes.FirstOrDefault()?.Name
+            ?? throw new InvalidOperationException("No remote configured. Add a remote first.");
+
+        return new PushInfo { Branch = head.FriendlyName, Remote = remote, SetUpstream = true };
+    }
+
+    public bool AddOrUpdateRemote(string name, string url)
+    {
+        var repo = RequireRepo();
+        name = name.Trim();
+        url = url.Trim();
+        if (name.Length == 0)
+            throw new InvalidOperationException("Remote name is required.");
+        if (url.Length == 0)
+            throw new InvalidOperationException("Remote URL is required.");
+
+        var existing = repo.Network.Remotes[name];
+        if (existing == null)
+        {
+            repo.Network.Remotes.Add(name, url);
+            return true;
+        }
+
+        if (!string.Equals(existing.Url, url, StringComparison.Ordinal))
+            repo.Network.Remotes.Update(name, updater => updater.Url = url);
+
+        return false;
+    }
+
+    public void CheckoutRemoteBranch(RemoteBranchInfo info)
+    {
+        var repo = RequireRepo();
+        var local = repo.Branches[info.ShortName];
+        if (local == null)
+        {
+            var remoteBranch = repo.Branches[info.FriendlyName];
+            if (remoteBranch == null || !remoteBranch.IsRemote)
+                throw new InvalidOperationException($"Remote branch '{info.FriendlyName}' was not found.");
+
+            local = repo.CreateBranch(info.ShortName, remoteBranch.Tip);
+            repo.Branches.Update(local, b => b.TrackedBranch = remoteBranch.CanonicalName);
+        }
+
+        if (!local.IsCurrentRepositoryHead)
+            Commands.Checkout(repo, local);
+    }
+
     public List<BranchInfo> GetBranches()
     {
         var repo = RequireRepo();
@@ -224,6 +356,7 @@ public sealed class GitService : IDisposable
                 else if (s.HasFlag(FileStatus.TypeChangeInIndex)) { letter = "T"; name = "Type changed"; }
 
                 if (letter == null) continue;
+                var (fg, bg) = PaletteFor(letter);
 
                 result.Add(new FileChange
                 {
@@ -232,7 +365,8 @@ public sealed class GitService : IDisposable
                     StatusLetter = letter,
                     StatusName = name,
                     IsStaged = true,
-                    StatusBrush = BrushFor(letter),
+                    StatusFg = fg,
+                    StatusBg = bg,
                 });
             }
             else
@@ -245,6 +379,7 @@ public sealed class GitService : IDisposable
                 else if (s.HasFlag(FileStatus.TypeChangeInWorkdir)) { letter = "T"; name = "Type changed"; }
 
                 if (letter == null) continue;
+                var (fg, bg) = PaletteFor(letter);
 
                 result.Add(new FileChange
                 {
@@ -254,7 +389,8 @@ public sealed class GitService : IDisposable
                     StatusName = name,
                     IsStaged = false,
                     IsUntracked = letter == "?",
-                    StatusBrush = BrushFor(letter),
+                    StatusFg = fg,
+                    StatusBg = bg,
                 });
             }
         }
@@ -262,19 +398,8 @@ public sealed class GitService : IDisposable
         return result.OrderBy(c => c.Path, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private static Brush BrushFor(string letter)
+    private static Brush CachedBrush(string hex)
     {
-        var hex = letter switch
-        {
-            "A" => "#16A34A",
-            "M" => "#D97706",
-            "D" => "#DC2626",
-            "R" => "#7C3AED",
-            "?" => "#2563EB",
-            "U" => "#DB2777",
-            _ => "#64748B",
-        };
-
         if (BrushCache.TryGetValue(hex, out var cached))
             return cached;
 
@@ -284,6 +409,17 @@ public sealed class GitService : IDisposable
         BrushCache[hex] = brush;
         return brush;
     }
+
+    private static (Brush Fg, Brush Bg) PaletteFor(string letter) => letter switch
+    {
+        "A" => (CachedBrush("#3FB950"), CachedBrush("#12301F")),
+        "M" => (CachedBrush("#D29922"), CachedBrush("#34280F")),
+        "D" => (CachedBrush("#F85149"), CachedBrush("#3A1618")),
+        "R" => (CachedBrush("#BC8CFF"), CachedBrush("#291D3C")),
+        "?" => (CachedBrush("#58A6FF"), CachedBrush("#152A47")),
+        "U" => (CachedBrush("#F778BA"), CachedBrush("#3A1B2D")),
+        _ => (CachedBrush("#8B949E"), CachedBrush("#202733")),
+    };
 
     public void Stage(string path) => Commands.Stage(RequireRepo(), path);
 

@@ -6,41 +6,45 @@ namespace BranchFox.Controls;
 
 public sealed class GraphCell : FrameworkElement
 {
-    private const double LaneWidth = 14;
-    private const double X0 = 12;
+    private const double LaneWidth = 12;
+    private const double X0 = 10;
+    private const double RowHeight = 28;
 
     private static readonly SolidColorBrush[] LaneBrushes = BuildBrushes();
+    private static readonly SolidColorBrush DotRingBrush = Frozen(Color.FromRgb(0x12, 0x17, 0x1F));
 
     public GraphCell()
     {
         DataContextChanged += (_, _) => InvalidateVisual();
-        Width = 120;
-        Height = 30;
+        Width = 100;
+        Height = RowHeight;
         SnapsToDevicePixels = true;
+    }
+
+    private static SolidColorBrush Frozen(Color color)
+    {
+        var b = new SolidColorBrush(color);
+        b.Freeze();
+        return b;
     }
 
     private static SolidColorBrush[] BuildBrushes()
     {
         var colors = new[]
         {
-            Color.FromRgb(0x4C, 0x9A, 0xFF),
-            Color.FromRgb(0xF2, 0x99, 0x4A),
-            Color.FromRgb(0x27, 0xAE, 0x60),
-            Color.FromRgb(0xBB, 0x6B, 0xD9),
-            Color.FromRgb(0xEB, 0x57, 0x57),
-            Color.FromRgb(0x56, 0xCC, 0xF2),
-            Color.FromRgb(0xF2, 0xC9, 0x4C),
-            Color.FromRgb(0x6F, 0xCF, 0x97),
-            Color.FromRgb(0x9B, 0x51, 0xE0),
+            Color.FromRgb(0x58, 0xA6, 0xFF),
+            Color.FromRgb(0xF0, 0x88, 0x3E),
+            Color.FromRgb(0x3F, 0xB9, 0x50),
+            Color.FromRgb(0xBC, 0x8C, 0xFF),
+            Color.FromRgb(0xFF, 0x7B, 0x72),
+            Color.FromRgb(0x39, 0xC5, 0xCF),
+            Color.FromRgb(0xE3, 0xB3, 0x41),
+            Color.FromRgb(0x56, 0xD3, 0x64),
         };
 
         var brushes = new SolidColorBrush[colors.Length];
         for (var i = 0; i < colors.Length; i++)
-        {
-            var b = new SolidColorBrush(colors[i]);
-            b.Freeze();
-            brushes[i] = b;
-        }
+            brushes[i] = Frozen(colors[i]);
         return brushes;
     }
 
@@ -48,14 +52,14 @@ public sealed class GraphCell : FrameworkElement
         LaneBrushes[Math.Abs(lane) % LaneBrushes.Length];
 
     private static Pen MakePen(Brush brush) =>
-        new(brush, 1.8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        new(brush, 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
 
     protected override void OnRender(DrawingContext dc)
     {
         if (DataContext is not CommitNode node)
             return;
 
-        var h = ActualHeight > 0 ? ActualHeight : 30;
+        var h = ActualHeight > 0 ? ActualHeight : RowHeight;
         var cy = h / 2;
         var maxLane = Math.Max(1, (int)((ActualWidth - X0 - 4) / LaneWidth));
 
@@ -93,13 +97,8 @@ public sealed class GraphCell : FrameworkElement
             }
             geo.Freeze();
             dc.DrawGeometry(null, MakePen(LaneBrush(node.Lane)), geo);
-
-            if (!node.LanesBefore.Contains(pLane))
-            {
-                dc.DrawLine(MakePen(LaneBrush(parentLane)), new Point(px, h - 0.5), new Point(px, h));
-            }
         }
 
-        dc.DrawEllipse(LaneBrush(node.Lane), new Pen(Brushes.White, 1.5), new Point(commitX, cy), 4.5, 4.5);
+        dc.DrawEllipse(LaneBrush(node.Lane), new Pen(DotRingBrush, 2), new Point(commitX, cy), 4.2, 4.2);
     }
 }

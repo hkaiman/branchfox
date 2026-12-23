@@ -1,0 +1,151 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace BranchFox.Services;
+
+public sealed class GitOperationException : Exception
+{
+    public GitOperationException(string message) : base(message) { }
+}
+
+public static class GitRunner
+{
+    public static async Task<string> RunAsync(
+        IEnumerable<string> args,
+        string? workingDirectory = null,
+        Action<string>? onLine = null,
+        CancellationToken cancellationToken = default)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "git",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            WorkingDirectory = workingDirectory ?? "",
+        };
+        foreach (var arg in args)
+            psi.ArgumentList.Add(arg);
+        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        psi.Environment["LC_ALL"] = "C";
+
+        using var process = new Process { StartInfo = psi };
+        var output = new StringBuilder();
+        var gate = new object();
+
+        void Handle(string? line)
+        {
+            if (line == null)
+                return;
+            lock (gate)
+                output.AppendLine(line);
+            onLine?.Invoke(line);
+        }
+
+        process.OutputDataReceived += (_, e) => Handle(e.Data);
+        process.ErrorDataReceived += (_, e) => Handle(e.Data);
+
+        try
+        {
+            process.Start();
+        }
+        catch (Exception)
+        {
+            throw new GitOperationException("Could not launch 'git'. Make sure Git is installed and on your PATH.");
+        }
+
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        using var registration = cancellationToken.Register(() =>
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(true);
+            }
+            catch
+            {
+            }
+        });
+
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(true);
+            }
+            catch
+            {
+            }
+            throw;
+        }
+
+        process.WaitForExit();
+
+        string text;
+        lock (gate)
+            text = output.ToString();
+
+        if (process.ExitCode != 0)
+            throw new GitOperationException(FriendlyError(text, process.ExitCode));
+
+        return text;
+    }
+
+    public static string FriendlyError(string output, int exitCode)
+    {
+        var lines = output
+            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0)
+            .ToList();
+        var all = string.Join("\n", lines);
+
+        bool Has(string s) => all.Contains(s, StringComparison.OrdinalIgnoreCase);
+
+        if (Has("Authentication failed") || Has("could not read Username") || Has("terminal prompts disabled") ||
+            Has("Invalid username or password") || Has("HTTP Basic: Access denied") || Has("Logon failed"))
+            return "Authentication failed. Sign in with Git Credential Manager, or check your token / app password / SSH key.";
+
+        if (Has("Permission denied (publickey)"))
+            return "SSH authentication failed. Make sure your SSH key is loaded in the ssh-agent and has access to this repository.";
+
+        if (Has("Not possible to fast-forward") || Has("need to specify how to reconcile divergent branches") || Has("diverging branches"))
+            return "Cannot fast-forward: local and remote branches have diverged. A merge or rebase is needed.";
+
+        if (Has("There is no tracking information for the current branch") || Has("no upstream branch"))
+            return "No upstream branch configured for this branch.";
+
+        if (Has("Repository not found") || Has("does not appear to be a git repository"))
+            return "Repository not found or not accessible. Check the URL and your permissions.";
+
+        if (Has("CONFLICT"))
+            return "The operation stopped because of a merge conflict. Resolve the conflicts in your editor, stage the files, then commit.";
+
+        if (Has("Could not resolve host") || Has("Failed to connect") || Has("unable to access"))
+            return "Network error: could not reach the remote. Check your connection and the URL.";
+
+        if (Has("already exists and is not an empty directory"))
+            return "The destination folder already exists and is not empty.";
+
+        var fatals = lines
+            .Where(l => l.StartsWith("fatal:", StringComparison.OrdinalIgnoreCase) || l.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+            .Distinct()
+            .Take(4)
+            .ToList();
+
+        if (fatals.Count > 0)
+            return string.Join(Environment.NewLine, fatals);
+
+        return lines.Count > 0
+            ? string.Join(Environment.NewLine, lines.TakeLast(4))
+            : $"git exited with code {exitCode}.";
+    }
+}

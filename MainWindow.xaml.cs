@@ -1,322 +1,280 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using BranchFox.Models;
-using BranchFox.Services;
 using Microsoft.Win32;
 
 namespace BranchFox;
 
+public sealed class RepoTab
+{
+    public string Path { get; init; } = "";
+    public string Name { get; init; } = "";
+    public RepoView View { get; init; } = null!;
+}
+
 public partial class MainWindow : Window
 {
-    private readonly GitService _git = new();
-    private List<FileChange> _staged = new();
-    private List<FileChange> _unstaged = new();
-    private string? _lastRepoPath;
+    private readonly List<RepoTab> _tabs = new();
+    private static readonly string SettingsDir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BranchFox");
+    private static readonly string TabsFile = System.IO.Path.Combine(SettingsDir, "tabs.txt");
+    private static readonly string LegacyLastRepoFile = System.IO.Path.Combine(SettingsDir, "last-repo.txt");
+    private static readonly string CloneParentFile = System.IO.Path.Combine(SettingsDir, "clone-parent.txt");
 
     public MainWindow()
     {
         InitializeComponent();
-        Closed += (_, _) => _git.Dispose();
-        Loaded += (_, _) => TryOpenLastRepo();
+        WindowTheme.EnableDarkTitleBar(this);
+
+        var workArea = SystemParameters.WorkArea;
+        Width = Math.Min(Width, Math.Max(MinWidth, workArea.Width - 32));
+        Height = Math.Min(Height, Math.Max(MinHeight, workArea.Height - 32));
+
+        TabsList.ItemsSource = _tabs;
+        Closed += (_, _) => CloseAllTabs();
+        Loaded += (_, _) => RestoreTabs();
     }
 
-    private void TryOpenLastRepo()
+    private void RestoreTabs()
     {
-        if (_lastRepoPath != null && Directory.Exists(_lastRepoPath))
-            TryOpenRepo(_lastRepoPath);
+        var args = Environment.GetCommandLineArgs()
+            .Skip(1)
+            .Where(a => Directory.Exists(a))
+            .ToList();
+
+        if (args.Count > 0)
+        {
+            var last = args[^1];
+            foreach (var path in args)
+                OpenRepoTab(path, select: false);
+            SelectPath(last);
+            return;
+        }
+
+        var saved = new List<string>();
+        string? activePath = null;
+        try
+        {
+            if (File.Exists(TabsFile))
+            {
+                var lines = File.ReadAllLines(TabsFile)
+                    .Select(l => l.Trim())
+                    .Where(l => l.Length > 0)
+                    .ToList();
+                if (lines.Count > 0)
+                {
+                    activePath = lines[0];
+                    saved.AddRange(lines);
+                }
+            }
+            else if (File.Exists(LegacyLastRepoFile))
+            {
+                var legacy = File.ReadAllText(LegacyLastRepoFile).Trim();
+                if (legacy.Length > 0)
+                {
+                    activePath = legacy;
+                    saved.Add(legacy);
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        foreach (var path in saved.Distinct(StringComparer.OrdinalIgnoreCase))
+            OpenRepoTab(path, select: false);
+
+        if (!SelectPath(activePath))
+            SelectPath(saved.FirstOrDefault());
+
+        UpdateEmptyState();
+    }
+
+    private static string NormalizePath(string path)
+    {
+        try
+        {
+            var full = System.IO.Path.GetFullPath(path);
+            return System.IO.Path.GetFullPath(full).TrimEnd('\\', '/');
+        }
+        catch
+        {
+            return path.TrimEnd('\\', '/');
+        }
+    }
+
+    private bool SelectPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        var normalized = NormalizePath(path);
+        var tab = _tabs.FirstOrDefault(t => string.Equals(NormalizePath(t.Path), normalized, StringComparison.OrdinalIgnoreCase));
+        if (tab == null)
+            return false;
+
+        TabsList.SelectedItem = tab;
+        return true;
     }
 
     private void OpenRepo_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Open Git repository" };
-        if (_lastRepoPath != null && Directory.Exists(_lastRepoPath))
-            dialog.InitialDirectory = _lastRepoPath;
+        if (TabsList.SelectedItem is RepoTab active && Directory.Exists(active.Path))
+            dialog.InitialDirectory = active.Path;
         if (dialog.ShowDialog(this) == true)
-            TryOpenRepo(dialog.FolderName);
+            OpenRepoTab(dialog.FolderName, select: true);
     }
 
-    private void TryOpenRepo(string path)
+    private RepoTab? OpenRepoTab(string path, bool select)
     {
+        var normalized = NormalizePath(path);
+        var existing = _tabs.FirstOrDefault(t => string.Equals(NormalizePath(t.Path), normalized, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            if (select)
+                TabsList.SelectedItem = existing;
+            return existing;
+        }
+
+        var view = new RepoView();
         try
         {
-            _git.Open(path);
-            _lastRepoPath = _git.RepoPath;
-            ReloadAll();
+            view.LoadRepo(path);
         }
         catch (Exception ex)
         {
-            ShowError(ex);
+            view.Dispose();
+            MessageBox.Show(this, ex.Message, "BranchFox", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
         }
+
+        var tab = new RepoTab { Path = view.RepoPath, Name = view.RepoName, View = view };
+        _tabs.Add(tab);
+        TabsList.Items.Refresh();
+
+        if (select)
+            TabsList.SelectedItem = tab;
+
+        UpdateEmptyState();
+        SaveTabs();
+        return tab;
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        if (_git.IsOpen)
-            ReloadAll();
+        if (TabsList.SelectedItem is RepoTab tab)
+            tab.View.Refresh();
         else
             OpenRepo_Click(sender, e);
     }
 
-    private void ReloadAll()
+    private void Clone_Click(object sender, RoutedEventArgs e)
     {
-        if (!_git.IsOpen)
-        {
-            RepoPathText.Text = "No repository open";
-            return;
-        }
-
-        RepoPathText.Text = _git.RepoPath ?? "";
-
-        try
-        {
-            var branches = _git.GetBranches();
-            BranchesList.ItemsSource = branches;
-            BranchesList.SelectedItem = branches.FirstOrDefault(b => b.IsCurrent);
-            RepoSummaryText.Text = branches.FirstOrDefault(b => b.IsCurrent) is { } current
-                ? $"On {current.Name}"
-                : "";
-
-            var commits = _git.GetCommits(400);
-            CommitsList.ItemsSource = commits;
-            HistoryHeader.Text = $"HISTORY ({commits.Count})";
-            EmptyHistoryText.Visibility = commits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            EmptyHistoryText.Text = commits.Count == 0
-                ? "No commits yet. Stage files and create the first commit."
-                : "";
-
-            LoadChanges();
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
-    }
-
-    private void LoadChanges()
-    {
-        _staged = _git.GetStagedChanges();
-        _unstaged = _git.GetUnstagedChanges();
-        StagedList.ItemsSource = _staged;
-        UnstagedList.ItemsSource = _unstaged;
-        StagedHeader.Text = $"STAGED ({_staged.Count})";
-        UnstagedHeader.Text = $"UNSTAGED ({_unstaged.Count})";
-    }
-
-    private void CommitsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (CommitsList.SelectedItem is not CommitNode commit)
+        var dialog = new CloneDialog(GetCloneParent()) { Owner = this };
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ClonedPath))
             return;
 
-        try
-        {
-            ShowDiff($"{commit.ShortSha} · {commit.Summary}", _git.GetCommitDiff(commit.Sha));
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
+        var parent = System.IO.Path.GetDirectoryName(dialog.ClonedPath);
+        if (!string.IsNullOrEmpty(parent))
+            SaveCloneParent(parent);
+
+        OpenRepoTab(dialog.ClonedPath, select: true);
     }
 
-    private void StagedList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (StagedList.SelectedItem is not FileChange change)
-            return;
-
-        try
-        {
-            ShowDiff($"{change.DisplayPath}  (staged)", _git.GetStagedDiff(change.Path));
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
-    }
-
-    private void UnstagedList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (UnstagedList.SelectedItem is not FileChange change)
-            return;
-
-        try
-        {
-            ShowDiff(change.DisplayPath, _git.GetUnstagedDiff(change.Path, change.IsUntracked));
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
-    }
-
-    private void StagedList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (StagedList.SelectedItem is not FileChange change)
-            return;
-
-        try
-        {
-            _git.Unstage(change.Path);
-            ReloadChangesOnly();
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
-    }
-
-    private void UnstagedList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (UnstagedList.SelectedItem is not FileChange change)
-            return;
-
-        try
-        {
-            _git.Stage(change.Path);
-            ReloadChangesOnly();
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
-    }
-
-    private void StageAll_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_git.IsOpen) return;
-        try
-        {
-            _git.StageAll();
-            ReloadChangesOnly();
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
-    }
-
-    private void UnstageAll_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_git.IsOpen) return;
-        try
-        {
-            _git.UnstageAll();
-            ReloadChangesOnly();
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
-    }
-
-    private void ReloadChangesOnly()
+    private static string GetCloneParent()
     {
         try
         {
-            LoadChanges();
-            ClearDiff();
+            if (File.Exists(CloneParentFile))
+            {
+                var saved = File.ReadAllText(CloneParentFile).Trim();
+                if (saved.Length > 0 && Directory.Exists(saved))
+                    return saved;
+            }
         }
-        catch (Exception ex)
+        catch
         {
-            ShowError(ex);
         }
+
+        var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        return Directory.Exists(docs) ? docs : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     }
 
-    private void Commit_Click(object sender, RoutedEventArgs e)
+    private static void SaveCloneParent(string path)
     {
-        if (!_git.IsOpen)
-            return;
-
-        var message = CommitMessageBox.Text.Trim();
-        if (message.Length == 0)
-        {
-            MessageBox.Show(this, "Enter a commit message.", "BranchFox", MessageBoxButton.OK, MessageBoxImage.Information);
-            CommitMessageBox.Focus();
-            return;
-        }
-        if (_staged.Count == 0)
-        {
-            MessageBox.Show(this, "Stage some changes first.", "BranchFox", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
         try
         {
-            _git.Commit(message);
-            CommitMessageBox.Clear();
-            ClearDiff();
-            ReloadAll();
+            Directory.CreateDirectory(SettingsDir);
+            File.WriteAllText(CloneParentFile, path);
         }
-        catch (Exception ex)
+        catch
         {
-            ShowError(ex);
         }
     }
 
-    private void CommitMessageBox_KeyDown(object sender, KeyEventArgs e)
+    private void TabsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.Key == Key.Enter && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
-        {
-            Commit_Click(sender, e);
-            e.Handled = true;
-        }
+        var tab = TabsList.SelectedItem as RepoTab;
+        RepoHost.Content = tab?.View;
+        UpdateEmptyState();
+        SaveTabs();
     }
 
-    private void BranchesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private void CloseTab_Click(object sender, RoutedEventArgs e)
     {
-        if (BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+        if (sender is not Button { DataContext: RepoTab tab })
             return;
 
+        var index = _tabs.IndexOf(tab);
+        if (index < 0)
+            return;
+
+        var wasSelected = ReferenceEquals(TabsList.SelectedItem, tab);
+        if (wasSelected)
+        {
+            TabsList.SelectedItem = null;
+            RepoHost.Content = null;
+        }
+
+        _tabs.Remove(tab);
+        TabsList.Items.Refresh();
+        tab.View.Dispose();
+
+        if (wasSelected && _tabs.Count > 0)
+            TabsList.SelectedItem = _tabs[Math.Min(index, _tabs.Count - 1)];
+
+        UpdateEmptyState();
+        SaveTabs();
+    }
+
+    private void CloseAllTabs()
+    {
+        SaveTabs();
+        foreach (var tab in _tabs)
+            tab.View.Dispose();
+        _tabs.Clear();
+    }
+
+    private void UpdateEmptyState()
+    {
+        WelcomePanel.Visibility = _tabs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SaveTabs()
+    {
         try
         {
-            _git.Checkout(branch.Name);
-            ReloadAll();
+            Directory.CreateDirectory(SettingsDir);
+            var lines = new List<string>();
+            if (TabsList.SelectedItem is RepoTab active)
+                lines.Add(active.Path);
+            lines.AddRange(_tabs
+                .Where(t => !ReferenceEquals(t, TabsList.SelectedItem))
+                .Select(t => t.Path));
+            File.WriteAllLines(TabsFile, lines);
         }
-        catch (Exception ex)
+        catch
         {
-            ShowError(ex);
         }
-    }
-
-    private void NewBranch_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_git.IsOpen)
-            return;
-
-        var name = Prompt.Show(this, "New branch", "Branch name:");
-        if (string.IsNullOrWhiteSpace(name))
-            return;
-
-        try
-        {
-            _git.CreateBranch(name);
-            ReloadAll();
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
-    }
-
-    private void ShowDiff(string header, string? patch)
-    {
-        DiffHeaderText.Text = header;
-        var lines = DiffParser.Parse(patch);
-        DiffList.ItemsSource = lines;
-        EmptyDiffText.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyDiffText.Text = "No textual diff available.";
-    }
-
-    private void ClearDiff()
-    {
-        DiffHeaderText.Text = "";
-        DiffList.ItemsSource = null;
-        EmptyDiffText.Visibility = Visibility.Visible;
-        EmptyDiffText.Text = "Select a file or commit to view its diff.";
-    }
-
-    private void ShowError(Exception ex)
-    {
-        MessageBox.Show(this, ex.Message, "BranchFox", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 }
