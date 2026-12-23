@@ -96,29 +96,33 @@ Verified headlessly: Credential Manager save/read/delete roundtrip, repo JSON pa
 
 ---
 
-## Phase 3 — Everyday Git Operations
+## Phase 3 — Everyday Git Operations — complete
 
 **Goal:** Cover the operations developers reach for daily.
 
 Scope:
 
-- [ ] Discard changes for a file (unstaged) with confirmation; discard all.
-- [ ] Amend last commit (with staged changes and/or message edit).
-- [ ] Undo last local commit (soft reset) when it has not been pushed.
-- [ ] Stash: create (all or selected paths), list stashes, apply, pop, drop; show stashes in the sidebar.
-- [ ] Tags: list, create on selected commit, delete; show tags in history (already shown as refs).
-- [ ] Commit details panel: full message, author/committer, parent SHAs (click to jump).
-- [ ] Commit history "load more" / raise limit beyond 400; show loading state.
-- [ ] Refresh selected tab when window regains focus (optional setting).
+- [x] Discard changes for a file (unstaged, via right-click menu) and "Discard All" with confirmation; untracked files are deleted, tracked files restored from the index.
+- [x] Amend last commit: "Amend last commit" checkbox loads HEAD's message into the commit box (restores your draft when unchecked); works with staged changes and/or message-only edits; button reads "Amend commit".
+- [x] Undo last local commit (soft reset) with confirmation; disabled with a reason when HEAD is already on a remote branch or is the initial commit; undone message is placed in the commit box and changes stay staged.
+- [x] Stash: "Stash All" (includes untracked), "Stash this file" on unstaged rows, list in sidebar; double-click applies; right-click Apply / Pop / Drop (drop confirms). All stash mutations go through the system `git` CLI; list comes from LibGit2Sharp.
+- [x] Tags: sidebar list, "+ Tag" tags the selected commit (or HEAD), double-click a tag jumps to its commit, right-click Delete with confirmation; tags also appear as refs in history.
+- [x] Commit details panel above the diff: author + date, SHA, full message, clickable parent SHAs to jump to the parent commit.
+- [x] History "Load more commits" footer (+400 per click, up to the limit) with a loading status; header count updates.
+- [x] Dark-styled prompt dialog, context menus, and menu items for the new actions.
+- [ ] Refresh selected tab when the window regains focus (deferred to Phase 6 settings so it can be toggled).
 
 Technical notes:
 
-- Keep destructive actions behind confirmations; prefer safe forms (`--force-with-lease`, soft reset, stash instead of hard reset).
-- Extend `GitService` with small focused methods and add smoke tests to a test project.
+- `GitService`: `DiscardChange`, `AmendCommit`, `GetHeadState` / `UndoLastCommit` (pushed detection via `ObjectDatabase.FindMergeBase` against remote refs), `GetStashes`, `GetTags` / `CreateTag` / `DeleteTag`, `GetCommitDetails`.
+- Context menus live on the ListBoxes (not in `UserControl.Resources` styles) — event handlers inside resource/style templates corrupt generated WPF connection IDs; right-click first selects the item under the cursor.
+- `Stash.Ref` comes from LibGit2Sharp's `FriendlyName` (`stash@{0}` = newest) and feeds `git stash apply|pop|drop`.
 
 Done when:
 
 - All above actions are reachable from context-appropriate UI and verified against a scratch repo.
+
+Verified with a scratch-repo integration test: discard tracked+untracked, amend (message + tree), undo (soft reset keeps changes staged), pushed-commit undo disabled, tag create/delete, stash list order + apply/drop + per-file stash, commit details, history limit, and headless XAML load of `RepoView` + `MainWindow`.
 
 ---
 
@@ -200,10 +204,10 @@ Done when:
 | 0 | Local Git client, dark UI, tabs, branding | Complete |
 | 1 | Clone, remotes, fetch/pull/push, auth via GCM | Complete |
 | 2 | Bitbucket Cloud connect + repo picker + clone | Complete |
-| 3 | Discard, amend, undo, stash, tags, commit details | Next |
-| 4 | Branch delete/rename, merge, rebase, cherry-pick, conflicts | Planned |
+| 3 | Discard, amend, undo, stash, tags, commit details | Complete |
+| 4 | Branch delete/rename, merge, rebase, cherry-pick, conflicts | Next |
 | 5 | Search, blame, hunk/line staging, side-by-side, shortcuts | Planned |
 | 6 | Tests, settings, file watching, logging, installer | Planned |
 | 7 | Extra providers, PRs, worktrees, interactive rebase | Ideas |
 
-**Immediate next step:** Phase 3 — everyday Git operations: discard changes, amend, undo last local commit, stash management, tags, and a commit details view.
+**Immediate next step:** Phase 4 — branching beyond the basics: delete/rename branch, set upstream, merge, simple rebase, cherry-pick/revert, and conflict guidance.

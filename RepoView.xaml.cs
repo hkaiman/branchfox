@@ -17,6 +17,10 @@ public partial class RepoView : UserControl
     private bool _busy;
     private CancellationTokenSource? _opCts;
     private DispatcherTimer? _clearOperationTimer;
+    private int _commitLimit = 400;
+    private string _currentBranch = "";
+    private string? _draftBeforeAmend;
+    private bool _suppressAmend;
 
     private static readonly Brush SyncMuted = MakeBrush("#6E7A8C");
     private static readonly Brush SyncAhead = MakeBrush("#E3B341");
@@ -69,21 +73,26 @@ public partial class RepoView : UserControl
             BranchesList.ItemsSource = branches;
             BranchesList.SelectedItem = branches.FirstOrDefault(b => b.IsCurrent);
             var current = branches.FirstOrDefault(b => b.IsCurrent);
+            _currentBranch = current?.Name ?? "";
             RepoSummaryText.Text = current != null ? $"On {current.Name}" : "";
-            CommitButton.Content = current != null ? $"Commit to {current.Name}" : "Commit";
             StatusBranchText.Text = current != null ? $"branch  {current.Name}" : "";
 
-            var commits = _git.GetCommits(400);
+            var commits = _git.GetCommits(_commitLimit);
             CommitsList.ItemsSource = commits;
             HistoryHeader.Text = $"({commits.Count})";
+            LoadMoreButton.Visibility = commits.Count >= _commitLimit ? Visibility.Visible : Visibility.Collapsed;
             EmptyHistoryText.Visibility = commits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             EmptyHistoryText.Text = commits.Count == 0
                 ? "No commits yet. Stage files and create the first commit."
                 : "";
 
             UpdateSyncStatus(_git.GetSyncStatus());
+            UpdateHeadActions();
             LoadRemotes();
+            LoadTags();
+            LoadStashes();
             LoadChanges();
+            UpdateCommitButtonLabel();
         }
         catch (Exception ex)
         {
@@ -104,10 +113,41 @@ public partial class RepoView : UserControl
 
     private void LoadRemotes()
     {
-        var remotes = _git.GetRemotes();
-        RemotesList.ItemsSource = remotes;
+        RemotesList.ItemsSource = _git.GetRemotes();
         RemoteBranchesList.ItemsSource = _git.GetRemoteBranches();
-        RemotesSection.Visibility = remotes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void LoadTags() => TagsList.ItemsSource = _git.GetTags();
+
+    private void LoadStashes() => StashesList.ItemsSource = _git.GetStashes();
+
+    private void UpdateHeadActions()
+    {
+        var state = _git.GetHeadState();
+        AmendCheckBox.IsEnabled = state.HasHead;
+        if (!state.HasHead && AmendCheckBox.IsChecked == true)
+        {
+            _suppressAmend = true;
+            AmendCheckBox.IsChecked = false;
+            _suppressAmend = false;
+        }
+
+        UndoButton.IsEnabled = state.CanUndo;
+        UndoButton.ToolTip = !state.HasHead
+            ? "There is no commit to undo"
+            : state.IsPushed
+                ? "The latest commit is already on a remote branch"
+                : !state.HasParent
+                    ? "Cannot undo the initial commit"
+                    : "Undo the last local commit (changes stay staged)";
+    }
+
+    private void UpdateCommitButtonLabel()
+    {
+        if (AmendCheckBox.IsChecked == true)
+            CommitButton.Content = "Amend commit";
+        else
+            CommitButton.Content = _currentBranch.Length > 0 ? $"Commit to {_currentBranch}" : "Commit";
     }
 
     private void UpdateSyncStatus(SyncStatus sync)
@@ -170,7 +210,7 @@ public partial class RepoView : UserControl
         PushButton.IsEnabled = enabled;
     }
 
-    private async Task RunNetworkAsync(string label, Func<IProgress<string>, CancellationToken, Task> op, string successMessage)
+    private async Task RunGitOperationAsync(string label, Func<IProgress<string>, CancellationToken, Task> op, string successMessage)
     {
         if (_busy || !_git.IsOpen)
             return;
@@ -240,7 +280,7 @@ public partial class RepoView : UserControl
             return;
         }
 
-        await RunNetworkAsync(
+        await RunGitOperationAsync(
             "Fetching…",
             (progress, ct) => NetworkService.FetchAsync(RepoPath, progress, ct),
             "Fetch complete");
@@ -257,7 +297,7 @@ public partial class RepoView : UserControl
             return;
         }
 
-        await RunNetworkAsync(
+        await RunGitOperationAsync(
             "Pulling…",
             (progress, ct) => NetworkService.PullAsync(RepoPath, progress, ct),
             "Pull complete");
@@ -279,7 +319,7 @@ public partial class RepoView : UserControl
             return;
         }
 
-        await RunNetworkAsync(
+        await RunGitOperationAsync(
             "Pushing…",
             (progress, ct) => NetworkService.PushAsync(
                 RepoPath,
@@ -320,7 +360,7 @@ public partial class RepoView : UserControl
 
             if (added)
             {
-                await RunNetworkAsync(
+                await RunGitOperationAsync(
                     "Fetching…",
                     (progress, ct) => NetworkService.FetchAsync(RepoPath, progress, ct),
                     $"Added remote '{input.Name}' and fetched");
@@ -385,6 +425,8 @@ public partial class RepoView : UserControl
 
         try
         {
+            var details = _git.GetCommitDetails(commit.Sha);
+            ShowCommitDetails(details);
             ShowDiff($"{commit.ShortSha} · {commit.Summary}", _git.GetCommitDiff(commit.Sha));
         }
         catch (Exception ex)
@@ -393,10 +435,75 @@ public partial class RepoView : UserControl
         }
     }
 
+    private void ShowCommitDetails(CommitDetails details)
+    {
+        DetailsAuthorText.Text = $"{details.AuthorName} <{details.AuthorEmail}>  ·  {details.AuthorWhenText}";
+        DetailsShaText.Text = details.ShortSha;
+        DetailsMessageText.Text = details.FullMessage;
+        DetailsMessageText.ToolTip = details.FullMessage;
+
+        ParentsPanel.Children.Clear();
+        if (details.ParentShas.Length == 0)
+        {
+            ParentsPanel.Children.Add(new TextBlock
+            {
+                Text = "(root commit)",
+                Foreground = (Brush)FindResource("TextMuted"),
+                FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+        else
+        {
+            foreach (var parentSha in details.ParentShas)
+            {
+                var shortSha = parentSha.Length >= 7 ? parentSha[..7] : parentSha;
+                var button = new Button
+                {
+                    Content = shortSha,
+                    Tag = parentSha,
+                    Style = (Style)FindResource("LinkButton"),
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 11,
+                    Padding = new Thickness(4, 1, 4, 1),
+                    Margin = new Thickness(0, 0, 4, 0),
+                };
+                button.Click += ParentLink_Click;
+                ParentsPanel.Children.Add(button);
+            }
+        }
+
+        CommitDetailsPanel.Visibility = Visibility.Visible;
+    }
+
+    private void ParentLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string sha })
+            JumpToCommit(sha);
+    }
+
+    private void JumpToCommit(string sha)
+    {
+        if (CommitsList.ItemsSource is not IEnumerable<CommitNode> commits)
+            return;
+
+        var node = commits.FirstOrDefault(c => c.Sha == sha);
+        if (node == null)
+        {
+            ShowOperationDone("Commit is not in the loaded history — use Load more commits.");
+            return;
+        }
+
+        CommitsList.SelectedItem = node;
+        CommitsList.ScrollIntoView(node);
+    }
+
     private void StagedList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (StagedList.SelectedItem is not FileChange change)
             return;
+
+        CommitDetailsPanel.Visibility = Visibility.Collapsed;
 
         try
         {
@@ -412,6 +519,8 @@ public partial class RepoView : UserControl
     {
         if (UnstagedList.SelectedItem is not FileChange change)
             return;
+
+        CommitDetailsPanel.Visibility = Visibility.Collapsed;
 
         try
         {
@@ -508,7 +617,23 @@ public partial class RepoView : UserControl
             CommitMessageBox.Focus();
             return;
         }
-        if (_staged.Count == 0)
+
+        var amending = AmendCheckBox.IsChecked == true;
+        if (amending)
+        {
+            var state = _git.GetHeadState();
+            if (!state.HasHead)
+            {
+                ShowError(new InvalidOperationException("There is no commit to amend."));
+                return;
+            }
+            if (_staged.Count == 0 && string.Equals(message, state.HeadMessage.Trim(), StringComparison.Ordinal))
+            {
+                MessageBox.Show(OwnerWindow!, "Nothing to amend: stage changes or edit the commit message.", "BranchFox", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+        }
+        else if (_staged.Count == 0)
         {
             MessageBox.Show(OwnerWindow!, "Stage some changes first.", "BranchFox", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
@@ -516,14 +641,365 @@ public partial class RepoView : UserControl
 
         try
         {
-            _git.Commit(message);
+            if (amending)
+                _git.AmendCommit(message);
+            else
+                _git.Commit(message);
+
+            _draftBeforeAmend = "";
+            AmendCheckBox.IsChecked = false;
             CommitMessageBox.Clear();
             ClearDiff();
             ReloadAll();
+            ShowOperationDone(amending ? "Commit amended" : "Committed");
         }
         catch (Exception ex)
         {
             ShowError(ex);
+        }
+    }
+
+    private void AmendCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressAmend || !_git.IsOpen)
+            return;
+
+        if (AmendCheckBox.IsChecked == true)
+        {
+            var state = _git.GetHeadState();
+            if (!state.HasHead)
+            {
+                _suppressAmend = true;
+                AmendCheckBox.IsChecked = false;
+                _suppressAmend = false;
+                return;
+            }
+
+            _draftBeforeAmend = CommitMessageBox.Text;
+            CommitMessageBox.Text = state.HeadMessage;
+            CommitMessageBox.CaretIndex = CommitMessageBox.Text.Length;
+        }
+        else
+        {
+            CommitMessageBox.Text = _draftBeforeAmend ?? "";
+            _draftBeforeAmend = null;
+        }
+
+        UpdateCommitButtonLabel();
+    }
+
+    private void UndoLastCommit_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy)
+            return;
+
+        HeadState state;
+        try
+        {
+            state = _git.GetHeadState();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+            return;
+        }
+
+        if (!state.CanUndo)
+        {
+            var reason = !state.HasHead
+                ? "There is no commit to undo."
+                : state.IsPushed
+                    ? "The latest commit is already on a remote branch, so it cannot be undone."
+                    : "Cannot undo the initial commit.";
+            ShowError(new InvalidOperationException(reason));
+            return;
+        }
+
+        var summary = state.HeadMessage.Split('\n')[0];
+        var confirm = MessageBox.Show(
+            OwnerWindow!,
+            $"Undo the last commit {state.HeadShortSha}?\n\n{summary}\n\nIts changes will stay staged.",
+            "Undo last commit",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        try
+        {
+            var message = _git.UndoLastCommit();
+            _suppressAmend = true;
+            AmendCheckBox.IsChecked = false;
+            _suppressAmend = false;
+            _draftBeforeAmend = null;
+            CommitMessageBox.Text = message.Trim();
+            ClearDiff();
+            ReloadAll();
+            ShowOperationDone("Undid last commit (changes kept)");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void ListItem_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not ListBox list)
+            return;
+        var item = ItemsControl.ContainerFromElement(list, (DependencyObject)e.OriginalSource) as ListBoxItem;
+        if (item != null)
+        {
+            list.SelectedItem = item.DataContext;
+            item.Focus();
+        }
+    }
+
+    private void DiscardChange_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || UnstagedList.SelectedItem is not FileChange change)
+            return;
+
+        var confirm = MessageBox.Show(
+            OwnerWindow!,
+            $"Discard changes to {change.DisplayPath}?\n\nThis cannot be undone.",
+            "Discard changes",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        try
+        {
+            _git.DiscardChange(change.Path, change.IsUntracked);
+            ReloadChangesOnly();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void DiscardAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || _unstaged.Count == 0)
+            return;
+
+        var confirm = MessageBox.Show(
+            OwnerWindow!,
+            $"Discard all {_unstaged.Count} unstaged change(s)?\n\nUntracked files will be deleted. This cannot be undone.",
+            "Discard all changes",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        try
+        {
+            foreach (var change in _unstaged.ToList())
+                _git.DiscardChange(change.Path, change.IsUntracked);
+            ReloadChangesOnly();
+            ShowOperationDone("Discarded unstaged changes");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private Task RunGitCommandAsync(string label, string[] args, string successMessage) =>
+        RunGitOperationAsync(
+            label,
+            (progress, ct) => GitRunner.RunAsync(args, RepoPath, line => progress?.Report(line), ct),
+            successMessage);
+
+    private async void StashAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy)
+            return;
+        await RunGitCommandAsync("Stashing…", new[] { "stash", "push", "-u" }, "Changes stashed");
+    }
+
+    private async void StashFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || UnstagedList.SelectedItem is not FileChange change)
+            return;
+        await RunGitCommandAsync("Stashing…", new[] { "stash", "push", "-u", "--", change.Path }, "File stashed");
+    }
+
+    private void StashesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (StashesList.SelectedItem is not StashInfo stash)
+            return;
+
+        CommitDetailsPanel.Visibility = Visibility.Collapsed;
+        try
+        {
+            ShowDiff($"{stash.Ref} · {stash.Message}", _git.GetStashDiff(stash.Ref));
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void StashesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_busy || StashesList.SelectedItem is not StashInfo stash)
+            return;
+        _ = RunStashActionAsync("apply", stash);
+    }
+
+    private async void StashApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_busy && StashesList.SelectedItem is StashInfo stash)
+            await RunStashActionAsync("apply", stash);
+    }
+
+    private async void StashPop_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_busy && StashesList.SelectedItem is StashInfo stash)
+            await RunStashActionAsync("pop", stash);
+    }
+
+    private async void StashDrop_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || StashesList.SelectedItem is not StashInfo stash)
+            return;
+
+        var confirm = MessageBox.Show(OwnerWindow!, $"Drop {stash.Ref}?\n\n{stash.Message}", "Drop stash", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        await RunStashActionAsync("drop", stash);
+    }
+
+    private Task RunStashActionAsync(string action, StashInfo stash)
+    {
+        var label = action switch
+        {
+            "apply" => "Applying stash…",
+            "pop" => "Popping stash…",
+            _ => "Dropping stash…",
+        };
+        var done = action switch
+        {
+            "apply" => "Stash applied",
+            "pop" => "Stash popped",
+            _ => "Stash dropped",
+        };
+        return RunGitCommandAsync(label, new[] { "stash", action, stash.Ref }, done);
+    }
+
+    private void AddTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy)
+            return;
+
+        var owner = OwnerWindow;
+        if (owner == null)
+            return;
+
+        string? targetSha = null;
+        string targetLabel;
+        if (CommitsList.SelectedItem is CommitNode selected)
+        {
+            targetSha = selected.Sha;
+            targetLabel = selected.ShortSha;
+        }
+        else
+        {
+            try
+            {
+                var state = _git.GetHeadState();
+                if (!state.HasHead)
+                {
+                    ShowError(new InvalidOperationException("There is no commit to tag yet."));
+                    return;
+                }
+                targetLabel = state.HeadShortSha;
+            }
+            catch (Exception ex)
+            {
+                ShowError(ex);
+                return;
+            }
+        }
+
+        var name = Prompt.Show(owner, "Create tag", $"Tag name for {targetLabel}:");
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        try
+        {
+            _git.CreateTag(name.Trim(), targetSha);
+            ReloadAll();
+            ShowOperationDone($"Tag '{name.Trim()}' created");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void TagDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || TagsList.SelectedItem is not TagInfo tag)
+            return;
+
+        var confirm = MessageBox.Show(OwnerWindow!, $"Delete tag '{tag.Name}'?", "Delete tag", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        try
+        {
+            _git.DeleteTag(tag.Name);
+            ReloadAll();
+            ShowOperationDone($"Tag '{tag.Name}' deleted");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void TagsList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (TagsList.SelectedItem is TagInfo tag)
+            JumpToCommit(tag.Sha);
+    }
+
+    private async void LoadMore_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy)
+            return;
+
+        _busy = true;
+        LoadMoreButton.IsEnabled = false;
+        SetSyncButtonsEnabled(false);
+        StopClearTimer();
+        SetOperationText("Loading commits…", OpRunning);
+
+        try
+        {
+            _commitLimit += 400;
+            var commits = await Task.Run(() => _git.GetCommits(_commitLimit));
+            CommitsList.ItemsSource = commits;
+            HistoryHeader.Text = $"({commits.Count})";
+            LoadMoreButton.Visibility = commits.Count >= _commitLimit ? Visibility.Visible : Visibility.Collapsed;
+            EmptyHistoryText.Visibility = commits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowOperationDone($"Loaded {commits.Count} commits");
+        }
+        catch (Exception ex)
+        {
+            SetOperationText("", OpDone);
+            ShowError(ex);
+        }
+        finally
+        {
+            _busy = false;
+            LoadMoreButton.IsEnabled = true;
+            SetSyncButtonsEnabled(true);
         }
     }
 
@@ -591,6 +1067,8 @@ public partial class RepoView : UserControl
     {
         DiffHeaderText.Text = "";
         DiffList.ItemsSource = null;
+        CommitDetailsPanel.Visibility = Visibility.Collapsed;
+        ParentsPanel.Children.Clear();
         EmptyDiffText.Visibility = Visibility.Visible;
         EmptyDiffText.Text = "Select a file or commit to view its diff.";
     }

@@ -85,3 +85,42 @@ public sealed class BitbucketRepo
     public string VisibilityText => IsPrivate ? "Private" : "Public";
     public string UpdatedText => UpdatedOn == DateTimeOffset.MinValue ? "" : UpdatedOn.ToLocalTime().ToString("d MMM yyyy");
 }
+
+public sealed class StashInfo
+{
+    public string Ref { get; init; } = "";
+    public string Message { get; init; } = "";
+    public string Display => $"{Ref}  {Message}";
+}
+
+public sealed class TagInfo
+{
+    public string Name { get; init; } = "";
+    public string Sha { get; init; } = "";
+    public string ShortSha => Sha.Length >= 7 ? Sha[..7] : Sha;
+}
+
+public sealed class HeadState
+{
+    public bool HasHead { get; init; }
+    public bool IsPushed { get; init; }
+    public bool CanUndo { get; init; }
+    public bool HasParent { get; init; }
+    public string HeadMessage { get; init; } = "";
+    public string HeadShortSha { get; init; } = "";
+}
+
+public sealed class CommitDetails
+{
+    public string Sha { get; init; } = "";
+    public string ShortSha { get; init; } = "";
+    public string FullMessage { get; init; } = "";
+    public string Summary { get; init; } = "";
+    public string AuthorName { get; init; } = "";
+    public string AuthorEmail { get; init; } = "";
+    public string AuthorWhenText { get; init; } = "";
+    public string CommitterName { get; init; } = "";
+    public string CommitterEmail { get; init; } = "";
+    public string CommitterWhenText { get; init; } = "";
+    public string[] ParentShas { get; init; } = Array.Empty<string>();
+}

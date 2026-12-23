@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace BranchFox;
 
@@ -17,23 +18,37 @@ public static class Prompt
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false,
             WindowStyle = WindowStyle.ToolWindow,
+            Background = new SolidColorBrush(Color.FromRgb(0x0F, 0x11, 0x17)),
         };
+        WindowTheme.EnableDarkTitleBar(win);
 
         var root = new StackPanel { Margin = new Thickness(16) };
-        root.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 6) });
+        root.Children.Add(new TextBlock
+        {
+            Text = label,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xD9)),
+            FontSize = 12,
+            Margin = new Thickness(0, 0, 0, 6),
+        });
 
-        var box = new TextBox { Padding = new Thickness(6, 5, 6, 5), FontSize = 13 };
+        var box = new TextBox { Padding = new Thickness(8, 6, 8, 6), FontSize = 12 };
+        if (Application.Current?.TryFindResource("InputBox") is Style boxStyle)
+            box.Style = boxStyle;
         root.Children.Add(box);
 
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 12, 0, 0),
+            Margin = new Thickness(0, 14, 0, 0),
         };
 
-        var ok = new Button { Content = "OK", Width = 80, Padding = new Thickness(0, 5, 0, 5), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = "Cancel", Width = 80, Padding = new Thickness(0, 5, 0, 5), IsCancel = true };
+        var ok = new Button { Content = "OK", MinWidth = 80, Padding = new Thickness(14, 6, 14, 6), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "Cancel", MinWidth = 80, Padding = new Thickness(14, 6, 14, 6), IsCancel = true };
+        if (Application.Current?.TryFindResource("PrimaryButton") is Style primaryStyle)
+            ok.Style = primaryStyle;
+        if (Application.Current?.TryFindResource("GhostButton") is Style ghostStyle)
+            cancel.Style = ghostStyle;
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
         root.Children.Add(buttons);
@@ -46,7 +61,11 @@ public static class Prompt
             result = box.Text.Trim();
             win.DialogResult = true;
         };
-        win.Loaded += (_, _) => box.Focus();
+        win.Loaded += (_, _) =>
+        {
+            box.Focus();
+            box.SelectAll();
+        };
 
         win.ShowDialog();
         return result;

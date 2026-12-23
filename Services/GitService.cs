@@ -445,18 +445,191 @@ public sealed class GitService : IDisposable
         }
     }
 
+    private static Signature BuildSignature(Repository repo)
+    {
+        Signature? sig = null;
+        try { sig = repo.Config.BuildSignature(DateTimeOffset.Now); }
+        catch { }
+        return sig ?? new Signature("BranchFox", "branchfox@localhost", DateTimeOffset.Now);
+    }
+
     public void Commit(string message)
     {
         var repo = RequireRepo();
         if (string.IsNullOrWhiteSpace(message))
             throw new InvalidOperationException("Commit message is required.");
 
-        Signature? sig = null;
-        try { sig = repo.Config.BuildSignature(DateTimeOffset.Now); }
-        catch { }
-        sig ??= new Signature("BranchFox", "branchfox@localhost", DateTimeOffset.Now);
-
+        var sig = BuildSignature(repo);
         repo.Commit(message.Trim(), sig, sig);
+    }
+
+    public void AmendCommit(string message)
+    {
+        var repo = RequireRepo();
+        if (repo.Info.IsHeadUnborn || repo.Head.Tip == null)
+            throw new InvalidOperationException("There is no commit to amend.");
+        if (string.IsNullOrWhiteSpace(message))
+            throw new InvalidOperationException("Commit message is required.");
+
+        var sig = BuildSignature(repo);
+        repo.Commit(message.Trim(), sig, sig, new CommitOptions { AmendPreviousCommit = true });
+    }
+
+    public HeadState GetHeadState()
+    {
+        var repo = RequireRepo();
+        if (repo.Info.IsHeadUnborn || repo.Head.Tip == null)
+            return new HeadState();
+
+        var head = repo.Head.Tip;
+        var pushed = false;
+        foreach (var branch in repo.Branches.Where(b => b.IsRemote && b.Tip != null))
+        {
+            try
+            {
+                if (repo.ObjectDatabase.FindMergeBase(head, branch.Tip)?.Sha == head.Sha)
+                {
+                    pushed = true;
+                    break;
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        var parent = head.Parents.FirstOrDefault();
+        return new HeadState
+        {
+            HasHead = true,
+            IsPushed = pushed,
+            HasParent = parent != null,
+            CanUndo = !pushed && parent != null,
+            HeadMessage = head.Message ?? "",
+            HeadShortSha = head.Sha.Length >= 7 ? head.Sha[..7] : head.Sha,
+        };
+    }
+
+    public string UndoLastCommit()
+    {
+        var repo = RequireRepo();
+        var state = GetHeadState();
+        if (!state.HasHead || repo.Head.Tip == null)
+            throw new InvalidOperationException("There is no commit to undo.");
+        if (state.IsPushed)
+            throw new InvalidOperationException("The latest commit is already on a remote branch, so it cannot be undone.");
+        if (!state.HasParent)
+            throw new InvalidOperationException("Cannot undo the initial commit.");
+
+        var head = repo.Head.Tip;
+        var message = head.Message ?? "";
+        repo.Reset(ResetMode.Soft, head.Parents.First());
+        return message;
+    }
+
+    public void DiscardChange(string path, bool isUntracked)
+    {
+        var repo = RequireRepo();
+        if (isUntracked)
+        {
+            if (RepoPath != null)
+            {
+                var full = Path.Combine(RepoPath, path);
+                if (File.Exists(full))
+                    File.Delete(full);
+            }
+            return;
+        }
+
+        if (repo.Info.IsHeadUnborn)
+            throw new InvalidOperationException("Cannot discard changes before the first commit.");
+
+        GitRunner.RunAsync(new[] { "checkout", "--", path }, RepoPath).GetAwaiter().GetResult();
+    }
+
+    public List<StashInfo> GetStashes()
+    {
+        var repo = RequireRepo();
+        var result = new List<StashInfo>();
+        var index = 0;
+        foreach (var stash in repo.Stashes)
+        {
+            var reference = string.IsNullOrEmpty(stash.FriendlyName) ? $"stash@{{{index}}}" : stash.FriendlyName;
+            result.Add(new StashInfo { Ref = reference, Message = stash.Message ?? "" });
+            index++;
+        }
+        return result;
+    }
+
+    public string GetStashDiff(string stashRef)
+    {
+        RequireRepo();
+        var output = GitRunner.RunAsync(new[] { "stash", "show", "-p", "--include-untracked", stashRef }, RepoPath)
+            .GetAwaiter()
+            .GetResult();
+        return string.IsNullOrWhiteSpace(output) ? "(no changes)" : output;
+    }
+
+    public List<TagInfo> GetTags()
+    {
+        var repo = RequireRepo();
+        return repo.Tags
+            .Select(t => new TagInfo
+            {
+                Name = t.FriendlyName,
+                Sha = (t.PeeledTarget?.Sha ?? t.Target?.Sha) ?? "",
+            })
+            .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public void CreateTag(string name, string? sha = null)
+    {
+        var repo = RequireRepo();
+        name = name.Trim();
+        if (name.Length == 0)
+            throw new InvalidOperationException("Tag name is required.");
+        if (repo.Tags[name] != null)
+            throw new InvalidOperationException($"Tag '{name}' already exists.");
+
+        Commit? target = null;
+        if (!string.IsNullOrEmpty(sha))
+            target = repo.Lookup<Commit>(sha);
+        target ??= repo.Head.Tip;
+        if (target == null)
+            throw new InvalidOperationException("There is no commit to tag yet.");
+
+        repo.Tags.Add(name, target);
+    }
+
+    public void DeleteTag(string name)
+    {
+        var repo = RequireRepo();
+        if (repo.Tags[name] == null)
+            throw new InvalidOperationException($"Tag '{name}' was not found.");
+        repo.Tags.Remove(name);
+    }
+
+    public CommitDetails GetCommitDetails(string sha)
+    {
+        var repo = RequireRepo();
+        var commit = repo.Lookup<Commit>(sha)
+            ?? throw new InvalidOperationException("Commit not found.");
+
+        return new CommitDetails
+        {
+            Sha = commit.Sha,
+            ShortSha = commit.Sha.Length >= 7 ? commit.Sha[..7] : commit.Sha,
+            FullMessage = (commit.Message ?? "").TrimEnd(),
+            Summary = commit.MessageShort ?? "",
+            AuthorName = commit.Author.Name,
+            AuthorEmail = commit.Author.Email,
+            AuthorWhenText = commit.Author.When.ToLocalTime().ToString("d MMM yyyy HH:mm"),
+            CommitterName = commit.Committer.Name,
+            CommitterEmail = commit.Committer.Email,
+            CommitterWhenText = commit.Committer.When.ToLocalTime().ToString("d MMM yyyy HH:mm"),
+            ParentShas = commit.Parents.Select(p => p.Sha).ToArray(),
+        };
     }
 
     public void Checkout(string branchName)

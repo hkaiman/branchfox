@@ -20,7 +20,7 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Branches + remotes -->
+            <!-- Branches + stashes + tags + remotes -->
             <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Height="36" Margin="12,0,8,0">
@@ -29,13 +29,14 @@
                     </DockPanel>
                     <TextBlock DockPanel.Dock="Bottom" Text="Double-click a branch to checkout" Foreground="#5B6779" FontSize="11" Margin="12,6,12,10"/>
 
-                    <StackPanel x:Name="RemotesSection" DockPanel.Dock="Bottom" Visibility="Collapsed">
+                    <!-- Remotes -->
+                    <StackPanel DockPanel.Dock="Bottom">
                         <Border Height="1" Background="{StaticResource Line}" Margin="0,2,0,0"/>
                         <DockPanel Height="28" Margin="12,2,8,0">
                             <TextBlock Text="Remotes" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
                             <Button Content="+ Remote" Click="AddRemote_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <ListBox x:Name="RemotesList" MaxHeight="76" Background="Transparent" BorderThickness="0"
+                        <ListBox x:Name="RemotesList" MaxHeight="52" Background="Transparent" BorderThickness="0"
                                  ItemContainerStyle="{StaticResource ListRow}"
                                  MouseDoubleClick="RemotesList_MouseDoubleClick"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -45,13 +46,66 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <ListBox x:Name="RemoteBranchesList" MaxHeight="132" Background="Transparent" BorderThickness="0"
+                        <ListBox x:Name="RemoteBranchesList" MaxHeight="92" Background="Transparent" BorderThickness="0"
                                  ItemContainerStyle="{StaticResource ListRow}"
                                  MouseDoubleClick="RemoteBranchesList_MouseDoubleClick"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding FriendlyName}" Foreground="#9BA7B8" FontFamily="Consolas" FontSize="11" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="Double-click to checkout"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+
+                    <!-- Tags -->
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Border Height="1" Background="{StaticResource Line}" Margin="0,2,0,0"/>
+                        <DockPanel Height="28" Margin="12,2,8,0">
+                            <TextBlock Text="Tags" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
+                            <Button Content="+ Tag" Click="AddTag_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ListBox x:Name="TagsList" MaxHeight="72" Background="Transparent" BorderThickness="0"
+                                 ItemContainerStyle="{StaticResource ListRow}"
+                                 MouseDoubleClick="TagsList_MouseDoubleClick"
+                                 PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Delete tag" Click="TagDelete_Click"/>
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" Foreground="#E3B341" FontFamily="Consolas" FontSize="11.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding ShortSha}"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+
+                    <!-- Stashes -->
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Border Height="1" Background="{StaticResource Line}" Margin="0,2,0,0"/>
+                        <DockPanel Height="28" Margin="12,2,8,0">
+                            <TextBlock Text="Stashes" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
+                            <Button Content="Stash All" Click="StashAll_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ListBox x:Name="StashesList" MaxHeight="72" Background="Transparent" BorderThickness="0"
+                                 ItemContainerStyle="{StaticResource ListRow}"
+                                 MouseDoubleClick="StashesList_MouseDoubleClick"
+                                 SelectionChanged="StashesList_SelectionChanged"
+                                 PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Apply stash" Click="StashApply_Click"/>
+                                    <MenuItem Header="Pop stash" Click="StashPop_Click"/>
+                                    <MenuItem Header="Drop stash" Click="StashDrop_Click"/>
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Display}" Foreground="#C9D1D9" FontFamily="Consolas" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Message}"/>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -100,6 +154,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="36"/>
                             <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <Border Grid.Row="0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
                             <Grid Margin="12,0">
@@ -151,6 +206,7 @@
                             </ListBox>
                             <TextBlock x:Name="EmptyHistoryText" Text="Open a repository to get started" Foreground="{StaticResource TextMuted}" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
                         </Grid>
+                        <Button x:Name="LoadMoreButton" Grid.Row="2" Content="Load more commits" Click="LoadMore_Click" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" Margin="0,4,0,6" Visibility="Collapsed"/>
                     </Grid>
                 </Border>
 
@@ -187,18 +243,33 @@
 
                             <DockPanel Grid.Row="2" Height="26" Margin="12,4,8,0">
                                 <TextBlock x:Name="UnstagedHeader" Text="Unstaged (0)" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
-                                <Button Content="Stage All" Click="StageAll_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Content="Discard All" Click="DiscardAll_Click" Style="{StaticResource LinkButton}" Foreground="#F85149" Margin="0,0,6,0"/>
+                                    <Button Content="Stage All" Click="StageAll_Click" Style="{StaticResource LinkButton}"/>
+                                </StackPanel>
                             </DockPanel>
                             <ListBox Grid.Row="3" x:Name="UnstagedList" Background="Transparent" BorderThickness="0"
                                      ItemContainerStyle="{StaticResource ChangeRow}"
                                      ItemTemplate="{StaticResource ChangeTemplate}"
                                      SelectionChanged="UnstagedList_SelectionChanged"
                                      MouseDoubleClick="UnstagedList_MouseDoubleClick"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                                     PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Stash this file" Click="StashFile_Click"/>
+                                        <MenuItem Header="Discard changes" Click="DiscardChange_Click"/>
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                            </ListBox>
 
-                            <Border Grid.Row="4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,8,10,10">
+                            <Border Grid.Row="4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,7,10,10">
                                 <StackPanel>
-                                    <Grid>
+                                    <DockPanel>
+                                        <CheckBox x:Name="AmendCheckBox" Content="Amend last commit" Foreground="#8B96A8" FontSize="11" VerticalAlignment="Center" Checked="AmendCheckBox_Changed" Unchecked="AmendCheckBox_Changed"/>
+                                        <Button x:Name="UndoButton" Content="Undo last commit" Click="UndoLastCommit_Click" Style="{StaticResource LinkButton}" Foreground="#E3B341" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <Grid Margin="0,6,0,0">
                                         <TextBox x:Name="CommitMessageBox" AcceptsReturn="True" TextWrapping="Wrap" Height="44"
                                                  Background="#0D1117" Foreground="#E6EDF3" CaretBrush="#E6EDF3"
                                                  SelectionBrush="#2F6FEB" BorderBrush="#28323F" BorderThickness="1"
@@ -217,7 +288,7 @@
                                             </TextBlock.Style>
                                         </TextBlock>
                                     </Grid>
-                                    <Button x:Name="CommitButton" Content="Commit" Click="Commit_Click" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" Padding="12,6"/>
+                                    <Button x:Name="CommitButton" Content="Commit" Click="Commit_Click" Style="{StaticResource PrimaryButton}" Margin="0,7,0,0" Padding="12,6"/>
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -228,6 +299,7 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="36"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Border Grid.Row="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,1">
@@ -236,7 +308,20 @@
                                     <TextBlock x:Name="DiffHeaderText" Text="" Foreground="{StaticResource TextSecondary}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="520" Margin="12,0,0,0"/>
                                 </DockPanel>
                             </Border>
-                            <ScrollViewer x:Name="DiffScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="#0D1117" Padding="0,0,0,8">
+                            <Border x:Name="CommitDetailsPanel" Grid.Row="1" Visibility="Collapsed" Background="#0F141B" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,8">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock x:Name="DetailsShaText" DockPanel.Dock="Right" Foreground="#6E7A8C" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="DetailsAuthorText" Foreground="#9BA7B8" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="DetailsMessageText" Foreground="#E6EDF3" FontSize="12.5" TextWrapping="Wrap" Margin="0,5,0,0" MaxHeight="84" TextTrimming="CharacterEllipsis"/>
+                                    <DockPanel Margin="0,6,0,0">
+                                        <TextBlock Text="Parents" Foreground="#8B96A8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <StackPanel x:Name="ParentsPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <ScrollViewer x:Name="DiffScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="#0D1117" Padding="0,0,0,8">
                                 <ItemsControl x:Name="DiffList">
                                     <ItemsControl.ItemContainerStyle>
                                         <Style TargetType="ContentPresenter">
@@ -274,7 +359,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
-                            <TextBlock x:Name="EmptyDiffText" Grid.Row="1" Text="Select a file or commit to view its diff" Foreground="#5B6779" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            <TextBlock x:Name="EmptyDiffText" Grid.Row="2" Text="Select a file or commit to view its diff" Foreground="#5B6779" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
                         </Grid>
                     </Border>
                 </Grid>
