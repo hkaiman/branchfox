@@ -306,6 +306,15 @@ Remaining backlog is explicitly deferred (not blocking settlement): light/system
 - [x] (v1.2.0) Left panel split into **Changes** and **Commit** pages (tabs + counts) — superseded by v1.3.0 SourceTree-style workspace pages.
 - [x] (v1.3.0) SourceTree-style **Workspace** navigation in the sidebar with two dedicated full pages: **History** (history list + filter + sync buttons left, commit details + diff right, full height) and **File Status** (Staged/Unstaged lists + diff above a full-width bottom commit bar with staged summary, Amend / Recent / Undo, message box and large Commit button); File Status nav shows the changed-file count; Ctrl+K "Write Commit Message" switches to File Status; palette commands "Open File Status Page" / "Open History Page".
 
+## Performance pass — v1.4.0
+
+- [x] **Inactive tab suspension**: switching tabs disposes the hidden tab's `Repository`, clears cached commits/changes/diff/image state and stops its watcher; activating re-opens the repo and reloads. Saved/CLI non-selected tabs start suspended (`LoadRepoSuspended`) and only load on activation.
+- [x] **Ref-aware watcher**: worktree events only trigger `RefreshWorkingTree` (LoadChanges + head actions + banner + sync status), commit history reloads only for `.git/refs`, `HEAD`, `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REBASE_HEAD`, `REVERT_HEAD`; `.git/index` triggers working-tree refresh; build dirs (`node_modules`, `.vs`, `.idea`, `bin`, `obj`, `dist`, `build`, `target`, `__pycache__`, `.next`, `.gradle`, `coverage`, `.venv`, `venv`) are ignored; 900 ms debounce with retry while busy/suppressed.
+- [x] **Lite distribution**: `scripts/build-release.ps1` now also produces `BranchFox-v<version>-win-x64-lite.zip` (framework-dependent + ReadyToRun, disk 0.97 MB) alongside the standalone self-contained zip (55.9 MB).
+- [x] **Benchmark harness**: `scripts/benchmark.ps1` generates a synthetic repo via `git fast-import` (numeric marks), runs the app, and reports startup / working set / private bytes / CPU / threads + git CLI baseline.
+- [x] Baseline comparison measured against installed SourceTree 3.4.30 (see README): BranchFox ~2× lower private memory and ~3–4× lower startup CPU.
+- [x] After changes (20k-commit synthetic repo, 1 run): standalone startup 1,148 ms / 242 MB WS / 141 MB private; lite startup **686 ms** / **163 MB WS** / **93 MB private**; 15/15 tests pass.
+
 ## Summary
 
 | Phase | Outcome | Status |
@@ -324,6 +333,7 @@ Remaining backlog is explicitly deferred (not blocking settlement): light/system
 | P2 slice | Pull requests list + open in browser (GitHub/GitLab/Bitbucket) | Complete (v0.9.0) |
 | Polish | GPG signing option, LFS pointer placeholder, settled docs | Complete (v1.0.0) |
 | UI polish | Sync buttons left + icons, operation toasts, SourceTree-style icons | Complete (v1.1.0) |
+| Performance | Inactive-tab suspension, ref-aware watcher, lite R2R build, benchmark script | Complete (v1.4.0) |
 | 7+ | PR review, submodules/LFS/signing, interactive rebase, multi-window, light theme, conflict resolver | Deferred |
 
 **Current backlog (not scheduled):** PR review across hosts, submodules / Git LFS / GPG signing, interactive rebase UI, multi-window + drag-reorder tabs, built-in conflict resolver, light theme, 50k-commit benchmark, compiling the Inno Setup installer, AI-assisted commit messages.

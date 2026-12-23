@@ -34,6 +34,15 @@ public partial class RepoView : UserControl
     private DiffLine? _contextDiffLine;
     private bool _splitView;
     private bool _hideWhitespace;
+    private bool _suspended;
+    private bool _watchNeedsHistory;
+    private bool _watchNeedsStatus;
+    private DateTime _watcherSuppressUntil;
+    private static readonly HashSet<string> WatcherIgnoredDirs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "node_modules", ".vs", ".idea", "bin", "obj", "dist", "build", "target",
+        "__pycache__", ".next", ".gradle", "coverage", ".venv", "venv",
+    };
     private FileSystemWatcher? _watcher;
     private DispatcherTimer? _watchTimer;
     private List<BranchInfo> _branches = new();
@@ -97,8 +106,11 @@ public partial class RepoView : UserControl
 
     private Window? OwnerWindow => Window.GetWindow(this);
 
+    public bool IsBusy => _busy;
+
     public void LoadRepo(string path)
     {
+        _suspended = false;
         _git.Open(path);
         RepoPath = _git.RepoPath ?? path;
         ReloadAll();
@@ -106,6 +118,71 @@ public partial class RepoView : UserControl
     }
 
     public void Refresh() => ReloadAll();
+
+    public void Suspend()
+    {
+        if (_suspended || _busy)
+            return;
+
+        _suspended = true;
+        StopWatcher();
+        _watchTimer?.Stop();
+        _watchNeedsHistory = false;
+        _watchNeedsStatus = false;
+        _filterTimer?.Stop();
+        _filterCts?.Cancel();
+
+        try
+        {
+            CommitsList.ItemsSource = null;
+            _loadedCommits.Clear();
+            BranchesList.ItemsSource = null;
+            _branches.Clear();
+            StagedList.ItemsSource = null;
+            UnstagedList.ItemsSource = null;
+            _staged = new List<FileChange>();
+            _unstaged = new List<FileChange>();
+            RemotesList.ItemsSource = null;
+            RemoteBranchesList.ItemsSource = null;
+            TagsList.ItemsSource = null;
+            StashesList.ItemsSource = null;
+            ClearDiff();
+            EmptyHistoryText.Visibility = Visibility.Collapsed;
+            _git.Dispose();
+        }
+        catch
+        {
+        }
+    }
+
+    public void LoadRepoSuspended(string path)
+    {
+        _git.Open(path);
+        RepoPath = _git.RepoPath ?? path;
+        _git.Dispose();
+        _suspended = true;
+    }
+
+    public void Resume()
+    {
+        if (!_suspended)
+            return;
+
+        _suspended = false;
+        try
+        {
+            if (RepoPath.Length > 0 && Directory.Exists(RepoPath))
+            {
+                _git.Open(RepoPath);
+                ReloadAll();
+                ApplySettings();
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
 
     public void ApplySettings()
     {
@@ -162,45 +239,108 @@ public partial class RepoView : UserControl
 
     private void OnFileSystemEvent(object sender, FileSystemEventArgs e)
     {
+        if (_suspended)
+            return;
+
         var full = e.FullPath ?? "";
         var marker = Path.DirectorySeparatorChar + ".git" + Path.DirectorySeparatorChar;
         var gitIndex = full.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        bool history;
         if (gitIndex >= 0)
         {
             var relative = full[(gitIndex + marker.Length)..].Replace('\\', '/');
-            if (!(relative.StartsWith("refs/", StringComparison.OrdinalIgnoreCase) ||
-                  relative.Equals("index", StringComparison.OrdinalIgnoreCase) ||
-                  relative.Equals("HEAD", StringComparison.OrdinalIgnoreCase) ||
-                  relative.Equals("MERGE_HEAD", StringComparison.OrdinalIgnoreCase) ||
-                  relative.Equals("CHERRY_PICK_HEAD", StringComparison.OrdinalIgnoreCase) ||
-                  relative.Equals("REBASE_HEAD", StringComparison.OrdinalIgnoreCase) ||
-                  relative.Equals("REVERT_HEAD", StringComparison.OrdinalIgnoreCase)))
+            var refsChanged = relative.StartsWith("refs/", StringComparison.OrdinalIgnoreCase) ||
+                              relative.Equals("HEAD", StringComparison.OrdinalIgnoreCase) ||
+                              relative.Equals("MERGE_HEAD", StringComparison.OrdinalIgnoreCase) ||
+                              relative.Equals("CHERRY_PICK_HEAD", StringComparison.OrdinalIgnoreCase) ||
+                              relative.Equals("REBASE_HEAD", StringComparison.OrdinalIgnoreCase) ||
+                              relative.Equals("REVERT_HEAD", StringComparison.OrdinalIgnoreCase);
+            var indexChanged = relative.Equals("index", StringComparison.OrdinalIgnoreCase);
+            if (!refsChanged && !indexChanged)
                 return;
+            history = refsChanged;
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(RepoPath) || !full.StartsWith(RepoPath, StringComparison.OrdinalIgnoreCase))
+                return;
+            var relative = Path.GetRelativePath(RepoPath, full).Replace('\\', '/');
+            var segments = relative.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            for (var i = 0; i < segments.Length - 1; i++)
+            {
+                if (WatcherIgnoredDirs.Contains(segments[i]))
+                    return;
+            }
+            if (segments.Length > 0 && WatcherIgnoredDirs.Contains(segments[0]) && relative.Contains('/'))
+                return;
+            history = false;
         }
 
         if (!Dispatcher.CheckAccess())
-            Dispatcher.BeginInvoke(new Action(ScheduleWatchRefresh));
+            Dispatcher.BeginInvoke(new Action(() => ScheduleWatchRefresh(history)));
         else
-            ScheduleWatchRefresh();
+            ScheduleWatchRefresh(history);
     }
 
-    private void ScheduleWatchRefresh()
+    private void ScheduleWatchRefresh(bool history)
     {
-        if (!IsVisible || _busy || !_git.IsOpen)
+        if (_suspended)
             return;
+        if (history)
+            _watchNeedsHistory = true;
+        else
+            _watchNeedsStatus = true;
 
         if (_watchTimer == null)
         {
-            _watchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
-            _watchTimer.Tick += (_, _) =>
-            {
-                _watchTimer?.Stop();
-                if (_git.IsOpen && !_busy && IsVisible)
-                    Refresh();
-            };
+            _watchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+            _watchTimer.Tick += (_, _) => WatchTimer_Tick();
         }
         _watchTimer.Stop();
         _watchTimer.Start();
+    }
+
+    private void WatchTimer_Tick()
+    {
+        _watchTimer?.Stop();
+        if (_suspended || !_git.IsOpen)
+        {
+            _watchNeedsHistory = false;
+            _watchNeedsStatus = false;
+            return;
+        }
+        if (_busy || !IsVisible || DateTime.UtcNow < _watcherSuppressUntil)
+        {
+            _watchTimer?.Start();
+            return;
+        }
+
+        var history = _watchNeedsHistory;
+        var status = _watchNeedsStatus;
+        _watchNeedsHistory = false;
+        _watchNeedsStatus = false;
+        if (history)
+            Refresh();
+        else if (status)
+            RefreshWorkingTree();
+    }
+
+    private void RefreshWorkingTree()
+    {
+        if (_suspended || !_git.IsOpen || _busy)
+            return;
+
+        try
+        {
+            LoadChanges();
+            UpdateHeadActions();
+            UpdateOperationBanner();
+            UpdateSyncStatus(_git.GetSyncStatus());
+        }
+        catch (Exception ex)
+        {
+            Log.Info("Auto-refresh skipped: " + ex.Message);
+        }
     }
 
     public void CommandNewBranch() => NewBranch_Click(this, new RoutedEventArgs());
@@ -254,8 +394,9 @@ public partial class RepoView : UserControl
 
     private void ReloadAll()
     {
-        if (!_git.IsOpen)
+        if (_suspended || !_git.IsOpen)
             return;
+        _watcherSuppressUntil = DateTime.UtcNow.AddMilliseconds(1000);
 
         try
         {
@@ -1014,6 +1155,7 @@ public partial class RepoView : UserControl
 
     private void ReloadChangesOnly()
     {
+        _watcherSuppressUntil = DateTime.UtcNow.AddMilliseconds(1000);
         try
         {
             LoadChanges();
@@ -2284,6 +2426,7 @@ public partial class RepoView : UserControl
 
     private void AfterPatchChange()
     {
+        _watcherSuppressUntil = DateTime.UtcNow.AddMilliseconds(1000);
         var path = _shownFilePath;
         try
         {

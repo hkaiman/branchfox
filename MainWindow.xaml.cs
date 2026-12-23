@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private bool _wasActivated;
     private Point _tabDragStart;
     private RepoTab? _dragTab;
+    private RepoView? _activeView;
 
     private sealed class PaletteCommand
     {
@@ -174,7 +175,10 @@ public partial class MainWindow : Window
         var view = new RepoView();
         try
         {
-            view.LoadRepo(path);
+            if (select)
+                view.LoadRepo(path);
+            else
+                view.LoadRepoSuspended(path);
         }
         catch (Exception ex)
         {
@@ -500,7 +504,13 @@ public partial class MainWindow : Window
     private void TabsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var tab = TabsList.SelectedItem as RepoTab;
-        RepoHost.Content = tab?.View;
+        var newView = tab?.View;
+        if (_activeView != null && !ReferenceEquals(_activeView, newView) && !_activeView.IsBusy)
+            _activeView.Suspend();
+        _activeView = newView;
+        if (newView != null)
+            newView.Resume();
+        RepoHost.Content = newView;
         UpdateEmptyState();
         SaveTabs();
     }
@@ -606,6 +616,8 @@ public partial class MainWindow : Window
         if (wasSelected)
         {
             TabsList.SelectedItem = null;
+            if (ReferenceEquals(_activeView, tab.View))
+                _activeView = null;
             RepoHost.Content = null;
         }
 

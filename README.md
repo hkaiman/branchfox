@@ -9,7 +9,7 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
 ## Features
 
 - **Native & light** — single self-contained exe (~61 MB), no Electron/WebView, dark dense UI, custom scrollbars, dark title bar.
-- **Multi-repo tabs** — open as many repositories as you want; each tab keeps its own state; tabs and the active tab are restored on restart, can be drag-reordered, middle-click closed, and show an amber dot when the repo has uncommitted changes.
+- **Multi-repo tabs** — open as many repositories as you want; each tab keeps its own state; tabs and the active tab are restored on restart, can be drag-reordered, middle-click closed, and show an amber dot when the repo has uncommitted changes. Inactive tabs are **suspended** (repo handle and cached lists released, reloaded on activation) to keep multi-tab memory low; saved tabs start suspended and load only when activated.
 - **History** — commit graph with swimlane rendering, ref labels, author/SHA/date, commit details (message, parents, click to jump), incremental commit filter (message / author / SHA) and `path:<dir>` search, load more (+400).
 - **Changes & diffs** — staged/unstaged lists, stage/unstage one or all; hunk bars showing line range + git function context with Stage/Unstage; gutter line numbers; word-level intra-line highlighting; multi-select lines (Ctrl/Shift-click) → "Stage selected lines"; "Discard hunk" (confirmed); side-by-side diff; hide whitespace; image diff preview; binary-file placeholder; file history; blame; `F7` / `Shift+F7` change navigation.
 - **UI** — icons across toolbar, sidebar headers and sync actions; Fetch/Pull/Push sit at the left of the History header; prominent toast notifications confirm Fetch/Pull/Push success (with ahead/behind state), in-progress and failure; collapsible sidebar sections with counts (Branches/Stashes/Tags/Remotes), branch filter, ahead/behind badges per branch, commit button states the effect ("Commit 2 files to main"), `?` shortcut cheat sheet, tooltips on actions, command palette with fuzzy matching, categories, recent-command ordering, and shortcut hints.
@@ -20,7 +20,7 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
 - **Pull requests** — Tools → Pull Requests… (or palette): lists open PRs/MRs for the current origin repo on GitHub, GitLab or Bitbucket Cloud (number, title, author, source → target, updated, draft badge), Refresh, Open in Browser. GitHub/GitLab work without a token for public repos; Bitbucket needs a connected token.
 - **Branching** — create, checkout, rename, delete (merged warning), merge, rebase, cherry-pick, revert, set/clear upstream, conflict workflow with an in-progress operation banner (Continue / Abort) and a built-in conflict resolver (ours/theirs/both/editable result, stages the file), interactive rebase from a commit (pick / reword / squash / fixup / drop / reorder), worktree manager (add/list/remove/open in a tab).
 - **Everyday tools** — stash (all, selected file, view diff, apply, pop, drop), tags (create, delete, jump to commit), discard changes (file or all), file history, blame, submodule manager (Tools → Submodules: status per submodule, URL, init/update selected or all recursively), Git LFS pointer placeholder in diffs (with a hint to run `git lfs pull`).
-- **Workflow** — command palette (Ctrl+K), keyboard shortcuts, file-watcher auto-refresh (debounced), refresh on focus (optional), auto-open last tabs, recent commit messages.
+- **Workflow** — command palette (Ctrl+K), keyboard shortcuts, file-watcher auto-refresh, refresh on focus (optional), auto-open last tabs, recent commit messages. The watcher is security/CPU-aware: worktree changes trigger only a light status refresh, while commit history reloads only on `.git` ref/HEAD changes; common build dirs (`node_modules`, `bin`, `obj`, `dist`, `target`, `.vs`, …) are ignored; debounced 900 ms with suppression during BranchFox's own operations.
 - **Local & private** — no account required, no telemetry, settings in `%AppData%\BranchFox\settings.json`, secrets only in Windows Credential Manager, local log with rotation.
 
 ## Requirements
@@ -31,10 +31,17 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
 
 ## Download / Run
 
-- Use a release build from GitHub Releases, or build a standalone exe:
+- Use a release build from GitHub Releases, or build both artifacts:
   ```powershell
-  .\scripts\build-release.ps1          # -> dist\BranchFox-v<version>-win-x64.zip
+  .\scripts\build-release.ps1          # standalone + lite zips in dist\
   ```
+  - `BranchFox-v<version>-win-x64.zip` — standalone self-contained single exe (~56 MB), no runtime needed.
+  - `BranchFox-v<version>-win-x64-lite.zip` — framework-dependent + ReadyToRun single exe (~1 MB); **requires the .NET 9 Desktop Runtime** (note .NET 9 is end-of-support; standalone is recommended until a .NET 10 LTS retarget).
+- Performance benchmark (synthetic repo via `git fast-import`):
+  ```powershell
+  .\scripts\benchmark.ps1 -Commits 20000 -Runs 2 -Exe dist\win-x64\BranchFox.exe
+  ```
+  Measured on the dev machine (20k commits): standalone startup ~1.1 s, 241 MB working set / 141 MB private; lite startup ~0.7 s, 162 MB working set / 93 MB private (pre-watcher/suspend optimizations: ~0.9-1.1 s, 223-257 MB WS / 127-151 MB private).
 - Optional installer (requires [Inno Setup](https://jrsoftware.org/isinfo.php)):
   ```powershell
   iscc .\installer\BranchFox.iss       # -> dist\BranchFox-Setup-<version>.exe
