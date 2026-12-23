@@ -13,12 +13,12 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
 - **History** — commit graph with swimlane rendering, ref labels, author/SHA/date, commit details (message, parents, click to jump), incremental commit filter (message / author / SHA) and `path:<dir>` search, load more (+400).
 - **Changes & diffs** — staged/unstaged lists, stage/unstage one or all; hunk bars showing line range + git function context with Stage/Unstage; gutter line numbers; word-level intra-line highlighting; multi-select lines (Ctrl/Shift-click) → "Stage selected lines"; "Discard hunk" (confirmed); side-by-side diff; hide whitespace; image diff preview; binary-file placeholder; file history; blame; `F7` / `Shift+F7` change navigation.
 - **UI** — collapsible sidebar sections with counts (Branches/Stashes/Tags/Remotes), branch filter, ahead/behind badges per branch, commit button states the effect ("Commit 2 files to main"), `?` shortcut cheat sheet, tooltips on actions, command palette with fuzzy matching, categories, recent-command ordering, and shortcut hints.
-- **Commit workflow** — commit (Ctrl+Enter), amend last commit, undo last local commit (soft reset, disabled when pushed), commit message history.
+- **Commit workflow** — commit (Ctrl+Enter), amend last commit, undo last local commit (soft reset, disabled when pushed), commit message history, optional GPG commit signing (`Settings → Sign commits with GPG`, uses `git config user.signingkey`; commits go through the Git CLI with `-S`).
 - **Remotes & sync** — clone, add/edit remote, fetch, pull (`--ff-only`), push (sets upstream on first push), remote-tracking branches, ahead/behind indicator, cancelable operations.
 - **Git hosting providers** — Bitbucket Cloud, GitHub and GitLab: connect with an API/personal access token (stored in Windows Credential Manager), browse/filter repositories, clone, or add as a remote.
 - **Pull requests** — Tools → Pull Requests… (or palette): lists open PRs/MRs for the current origin repo on GitHub, GitLab or Bitbucket Cloud (number, title, author, source → target, updated, draft badge), Refresh, Open in Browser. GitHub/GitLab work without a token for public repos; Bitbucket needs a connected token.
 - **Branching** — create, checkout, rename, delete (merged warning), merge, rebase, cherry-pick, revert, set/clear upstream, conflict workflow with an in-progress operation banner (Continue / Abort) and a built-in conflict resolver (ours/theirs/both/editable result, stages the file), interactive rebase from a commit (pick / reword / squash / fixup / drop / reorder), worktree manager (add/list/remove/open in a tab).
-- **Everyday tools** — stash (all, selected file, view diff, apply, pop, drop), tags (create, delete, jump to commit), discard changes (file or all), file history, blame, submodule manager (Tools → Submodules: status per submodule, URL, init/update selected or all recursively).
+- **Everyday tools** — stash (all, selected file, view diff, apply, pop, drop), tags (create, delete, jump to commit), discard changes (file or all), file history, blame, submodule manager (Tools → Submodules: status per submodule, URL, init/update selected or all recursively), Git LFS pointer placeholder in diffs (with a hint to run `git lfs pull`).
 - **Workflow** — command palette (Ctrl+K), keyboard shortcuts, file-watcher auto-refresh (debounced), refresh on focus (optional), auto-open last tabs, recent commit messages.
 - **Local & private** — no account required, no telemetry, settings in `%AppData%\BranchFox\settings.json`, secrets only in Windows Credential Manager, local log with rotation.
 
@@ -120,6 +120,21 @@ dotnet run --project tests\BranchFox.Tests\BranchFox.Tests.csproj
 
 Covers staging/unstaging/commit/diff, branches, merge conflicts, clone/push/fetch against a bare remote, hunk/line staging, diff parser split/hide-whitespace, Bitbucket parsing/error mapping, tags/stashes, and headless XAML instantiation of views and dialogs.
 
+## Status & known limitations (v1.0.0 — settled)
+
+BranchFox is feature-complete for its lightweight scope. Known limitations / deferred backlog (tracked in [ROADMAP.md](ROADMAP.md)):
+
+- Dark theme only (no Light/System theme or high-contrast mode yet).
+- Pull requests are listed read-only with "Open in Browser" (no in-app diff, comments, or merge actions).
+- Git LFS: pointer files are detected and explained, but no LFS fetch/pull UI.
+- Installed setup exe requires compiling `installer/BranchFox.iss` with Inno Setup (the portable self-contained exe/zip is provided).
+- No multi-window mode; no Mica/Fluent custom title bar.
+- Large diffs are capped at 4000 lines (no paging), unchanged context is not collapsible.
+- Interactive rebase supports pick/reword/squash/fixup/drop/reorder for linear ranges (no merge-preserving rebase).
+- Self-hosted Git hosting providers (Bitbucket Server, GitHub Enterprise, GitLab self-managed) are not supported in Hosting.
+- No AI commit messages; no operation-history undo/redo beyond undo-last-commit.
+- 50k-commit performance benchmark has not been run; lazy loading + virtualization + background load-more are in place.
+
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md). Deferred items: light theme, 50k-commit performance benchmark, built-in conflict resolver, interactive rebase, Bitbucket Server/Data Center, GitHub/GitLab providers, PR review.
+See [ROADMAP.md](ROADMAP.md).

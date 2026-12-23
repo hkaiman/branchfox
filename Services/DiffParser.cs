@@ -353,6 +353,9 @@ public static class DiffParser
         return result;
     }
 
+    public static bool IsLfsPointerPatch(string? patch) =>
+        patch != null && patch.Contains("git-lfs.github.com/spec/v1", StringComparison.Ordinal);
+
     private static string StripWhitespace(string value) =>
         new string(value.Where(c => !char.IsWhiteSpace(c)).ToArray());
 }

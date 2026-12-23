@@ -22,7 +22,8 @@
         <TextBlock Text="General" Style="{StaticResource SectionHeader}"/>
         <CheckBox x:Name="ConfirmDestructiveCheck" Content="Confirm destructive actions (discard, delete branch, undo, drop stash, abort)" Style="{StaticResource SettingCheck}" Margin="0,0,0,7"/>
         <CheckBox x:Name="RefreshOnFocusCheck" Content="Refresh the active repository when the window regains focus" Style="{StaticResource SettingCheck}" Margin="0,0,0,7"/>
-        <CheckBox x:Name="AutoRefreshCheck" Content="Auto-refresh when files change in the repository (file watcher)" Style="{StaticResource SettingCheck}"/>
+        <CheckBox x:Name="AutoRefreshCheck" Content="Auto-refresh when files change in the repository (file watcher)" Style="{StaticResource SettingCheck}" Margin="0,0,0,7"/>
+        <CheckBox x:Name="SignCommitsCheck" Content="Sign commits with GPG (uses git config user.signingkey; requires gpg)" Style="{StaticResource SettingCheck}"/>
 
         <TextBlock Text="Clone destination" Style="{StaticResource SectionHeader}" Margin="0,18,0,6"/>
         <DockPanel>

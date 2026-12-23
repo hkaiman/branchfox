@@ -1972,6 +1972,17 @@ public partial class RepoView : UserControl
         ImageNew.Source = null;
         _splitChangeCursor = -1;
 
+        if (DiffParser.IsLfsPointerPatch(_lastPatch))
+        {
+            DiffList.ItemsSource = null;
+            SplitList.ItemsSource = null;
+            DiffList.Visibility = Visibility.Collapsed;
+            SplitScroll.Visibility = Visibility.Collapsed;
+            EmptyDiffText.Visibility = Visibility.Visible;
+            EmptyDiffText.Text = "Git LFS pointer file — contents are stored in Git LFS. Run 'git lfs pull' (or 'git lfs smudge') to fetch the file.";
+            return;
+        }
+
         var isBinary = _lastPatch != null &&
                        (_lastPatch.Contains("Binary files ", StringComparison.Ordinal) ||
                         _lastPatch.Contains("GIT binary patch", StringComparison.Ordinal));

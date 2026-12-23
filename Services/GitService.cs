@@ -480,9 +480,14 @@ public sealed class GitService : IDisposable
         if (string.IsNullOrWhiteSpace(message))
             throw new InvalidOperationException("Commit message is required.");
 
-        if (repo.Info.CurrentOperation == CurrentOperation.Merge)
+        if (repo.Info.CurrentOperation == CurrentOperation.Merge || SettingsStore.Current.SignCommits)
         {
-            GitRunner.RunAsync(new[] { "commit", "-m", message.Trim() }, RepoPath).GetAwaiter().GetResult();
+            var args = new List<string> { "commit" };
+            if (SettingsStore.Current.SignCommits)
+                args.Add("-S");
+            args.Add("-m");
+            args.Add(message.Trim());
+            GitRunner.RunAsync(args, RepoPath).GetAwaiter().GetResult();
             return;
         }
 
@@ -569,6 +574,12 @@ public sealed class GitService : IDisposable
             throw new InvalidOperationException("There is no commit to amend.");
         if (string.IsNullOrWhiteSpace(message))
             throw new InvalidOperationException("Commit message is required.");
+
+        if (SettingsStore.Current.SignCommits)
+        {
+            GitRunner.RunAsync(new[] { "commit", "--amend", "-S", "-m", message.Trim() }, RepoPath).GetAwaiter().GetResult();
+            return;
+        }
 
         var sig = BuildSignature(repo);
         repo.Commit(message.Trim(), sig, sig, new CommitOptions { AmendPreviousCommit = true });

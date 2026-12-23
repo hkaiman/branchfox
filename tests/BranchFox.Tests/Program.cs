@@ -229,6 +229,9 @@ internal static class Program
         var hidden = DiffParser.HideWhitespaceOnlyChanges(lines);
         Assert(hidden.All(l => l.Kind != "remove" && l.Kind != "add"), "whitespace-only change should collapse to context");
 
+        Assert(DiffParser.IsLfsPointerPatch("diff --git a/big.bin b/big.bin\n+version https://git-lfs.github.com/spec/v1\n+oid sha256:abc\n+size 123\n"), "LFS pointer patch should be detected");
+        Assert(!DiffParser.IsLfsPointerPatch("diff --git a/x b/x\n+hello\n"), "normal patch should not be flagged as LFS");
+
         var split = DiffParser.ToSplitRows(DiffParser.Parse("diff --git a/x b/x\n@@ -1 +1 @@\n-old\n+new\n ctx\n"));
         var changeRow = split.First(r => !r.IsFull && r.LeftKind == "remove");
         Assert(changeRow.RightKind == "add" && changeRow.LeftText == "-old" && changeRow.RightText == "+new", "split row should pair removed/added lines");

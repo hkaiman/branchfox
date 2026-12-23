@@ -13,6 +13,7 @@ public sealed class AppSettings
     public bool ConfirmDestructiveActions { get; set; } = true;
     public bool RefreshOnFocus { get; set; }
     public bool AutoRefreshOnFileChanges { get; set; } = true;
+    public bool SignCommits { get; set; }
     public List<string> RecentCommitMessages { get; set; } = new();
     public List<string> RecentPaletteCommands { get; set; } = new();
 }

@@ -16,11 +16,12 @@ public partial class SettingsDialog : Window
         ConfirmDestructiveCheck.IsChecked = settings.ConfirmDestructiveActions;
         RefreshOnFocusCheck.IsChecked = settings.RefreshOnFocus;
         AutoRefreshCheck.IsChecked = settings.AutoRefreshOnFileChanges;
+        SignCommitsCheck.IsChecked = settings.SignCommits;
         CloneParentBox.Text = AppPaths.GetCloneParent();
         UpdateRecentState();
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionText.Text = $"BranchFox {version?.ToString(3) ?? "0.9.0"}";
+        VersionText.Text = $"BranchFox {version?.ToString(3) ?? "1.0.0"}";
     }
 
     private void UpdateRecentState()
@@ -53,6 +54,7 @@ public partial class SettingsDialog : Window
         settings.ConfirmDestructiveActions = ConfirmDestructiveCheck.IsChecked == true;
         settings.RefreshOnFocus = RefreshOnFocusCheck.IsChecked == true;
         settings.AutoRefreshOnFileChanges = AutoRefreshCheck.IsChecked == true;
+        settings.SignCommits = SignCommitsCheck.IsChecked == true;
 
         var cloneParent = CloneParentBox.Text.Trim();
         settings.CloneParent = cloneParent.Length > 0 ? cloneParent : null;

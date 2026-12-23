@@ -286,6 +286,17 @@ Research round 2 against 2026 Git-client/diff UX (GitClear, hideGit UI spec, Git
 - P1 remaining: Light/Dark/System theme + focus rings + high contrast; sidebar section layout consolidation.
 - P2: PR in-app diff/comments/merge actions (browser-open only today); Git LFS / GPG panels; operation history/undo-redo toasts; multi-window; Mica/Fluent title bar; AI commit messages; large-diff paging; collapsible unchanged context.
 
+## Settled — v1.0.0
+
+Final polish for the lightweight scope:
+
+- [x] Optional GPG commit signing in Settings (`Sign commits with GPG`): Commit / Amend / merge-resolution commits run through the Git CLI with `-S`, using the user's `user.signingkey` and gpg; errors surface through the existing error messages.
+- [x] Git LFS pointer placeholder in diffs (`DiffParser.IsLfsPointerPatch`): shows a clear explanation hinting at `git lfs pull`/`git lfs smudge` instead of a misleading text diff.
+- [x] README "Status & known limitations" section documenting the settled scope and deferred backlog.
+- [x] Tests: 15/15 passing (added LFS pointer detection assertions).
+
+Remaining backlog is explicitly deferred (not blocking settlement): light/system theme + high contrast; sidebar section consolidation; PR in-app diff/comments/merge; operation-history undo/redo; multi-window + Mica/Fluent title bar; AI commit messages; large-diff paging; collapsible unchanged context; compiling the Inno Setup installer; 50k-commit benchmark.
+
 ## Summary
 
 | Phase | Outcome | Status |
@@ -302,6 +313,7 @@ Research round 2 against 2026 Git-client/diff UX (GitClear, hideGit UI spec, Git
 | UI P1 | Drag/middle-click tabs + dirty dot, fuzzy palette, built-in conflict resolver, interactive rebase (pick/reword/squash/fixup/drop/reorder), line markers | Partial (v0.7.0) |
 | P2 slice | Submodule manager (status, init/update) | Complete (v0.8.0) |
 | P2 slice | Pull requests list + open in browser (GitHub/GitLab/Bitbucket) | Complete (v0.9.0) |
+| Polish | GPG signing option, LFS pointer placeholder, settled docs | Complete (v1.0.0) |
 | 7+ | PR review, submodules/LFS/signing, interactive rebase, multi-window, light theme, conflict resolver | Deferred |
 
 **Current backlog (not scheduled):** PR review across hosts, submodules / Git LFS / GPG signing, interactive rebase UI, multi-window + drag-reorder tabs, built-in conflict resolver, light theme, 50k-commit benchmark, compiling the Inno Setup installer, AI-assisted commit messages.
