@@ -164,6 +164,14 @@ public sealed class WorktreeInfo
     public string DisplayBranch => IsBare ? "(bare)" : IsDetached || Branch.Length == 0 ? "(detached)" : Branch;
 }
 
+public sealed class ConflictVersions
+{
+    public string Path { get; init; } = "";
+    public string? Base { get; init; }
+    public string? Ours { get; init; }
+    public string? Theirs { get; init; }
+}
+
 public sealed class StashInfo
 {
     public string Ref { get; init; } = "";

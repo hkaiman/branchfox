@@ -102,6 +102,11 @@
                 <ListBox x:Name="TabsList" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
                          SelectionChanged="TabsList_SelectionChanged"
                          ItemContainerStyle="{StaticResource TabItemStyle}"
+                         AllowDrop="True"
+                         PreviewMouseDown="TabsList_PreviewMouseDown"
+                         PreviewMouseMove="TabsList_PreviewMouseMove"
+                         DragOver="TabsList_DragOver"
+                         Drop="TabsList_Drop"
                          ScrollViewer.HorizontalScrollBarVisibility="Hidden"
                          ScrollViewer.VerticalScrollBarVisibility="Disabled">
                     <ListBox.ItemsPanel>
@@ -125,7 +130,19 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <Button Content="✕" Click="CloseTab_Click" Style="{StaticResource TabCloseButton}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                <Ellipse Width="6" Height="6" Fill="#E3B341" Margin="7,0,0,0" VerticalAlignment="Center" ToolTip="Uncommitted changes">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <Button Content="✕" Click="CloseTab_Click" Style="{StaticResource TabCloseButton}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Close tab (or middle-click)"/>
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -169,11 +186,13 @@
                             <DataTemplate>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="66"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{Binding Title}" Foreground="#E6EDF3" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding Shortcut}" Foreground="#6E7A8C" FontFamily="Consolas" FontSize="10.5" Margin="14,0,0,0"/>
+                                    <TextBlock Grid.Column="0" Text="{Binding Category}" Foreground="#5B6779" FontSize="10" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="#E6EDF3" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Shortcut}" Foreground="#6E7A8C" FontFamily="Consolas" FontSize="10.5" Margin="14,0,0,0"/>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

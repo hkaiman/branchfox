@@ -14,6 +14,7 @@ public sealed class AppSettings
     public bool RefreshOnFocus { get; set; }
     public bool AutoRefreshOnFileChanges { get; set; } = true;
     public List<string> RecentCommitMessages { get; set; } = new();
+    public List<string> RecentPaletteCommands { get; set; } = new();
 }
 
 public static class SettingsStore
@@ -46,6 +47,7 @@ public static class SettingsStore
         settings ??= new AppSettings();
         settings.OpenTabs ??= new List<string>();
         settings.RecentCommitMessages ??= new List<string>();
+        settings.RecentPaletteCommands ??= new List<string>();
 
         MigrateLegacy(settings);
         return settings;

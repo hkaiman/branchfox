@@ -757,6 +757,54 @@ public sealed class GitService : IDisposable
             Commands.Checkout(repo, branch);
     }
 
+    public ConflictVersions GetConflictVersions(string path)
+    {
+        var repo = RequireRepo();
+        var conflict = repo.Index.Conflicts.FirstOrDefault(c =>
+            string.Equals(c.Ours?.Path, path, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(c.Theirs?.Path, path, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(c.Ancestor?.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (conflict == null)
+            return new ConflictVersions { Path = path };
+
+        string? Read(IndexEntry? entry)
+        {
+            if (entry == null)
+                return null;
+            try
+            {
+                var blob = repo.Lookup<Blob>(entry.Id);
+                return blob?.GetContentText();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        return new ConflictVersions
+        {
+            Path = path,
+            Base = Read(conflict.Ancestor),
+            Ours = Read(conflict.Ours),
+            Theirs = Read(conflict.Theirs),
+        };
+    }
+
+    public void WriteResolvedConflict(string path, string content)
+    {
+        var repo = RequireRepo();
+        if (RepoPath == null)
+            throw new InvalidOperationException("No repository is open.");
+        var full = Path.Combine(RepoPath, path);
+        var dir = Path.GetDirectoryName(full);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+        File.WriteAllText(full, content, new UTF8Encoding(false));
+        Commands.Stage(repo, path);
+        RefreshRepository();
+    }
+
     public List<WorktreeInfo> GetWorktrees()
     {
         RequireRepo();

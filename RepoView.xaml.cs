@@ -53,6 +53,8 @@ public partial class RepoView : UserControl
     }
 
     public event Action<string>? OpenPathRequested;
+    public event Action<bool>? DirtyChanged;
+    public bool IsDirty { get; private set; }
 
     public string RepoPath { get; private set; } = "";
     public string RepoName => string.IsNullOrEmpty(RepoPath) ? "Repository" : new DirectoryInfo(RepoPath).Name;
@@ -258,6 +260,13 @@ public partial class RepoView : UserControl
         UnstagedHeader.Text = $"Unstaged ({_unstaged.Count})";
         StatusChangesText.Text = $"{_staged.Count} staged · {_unstaged.Count} unstaged";
         UpdateCommitButtonLabel();
+
+        var dirty = _staged.Count + _unstaged.Count > 0;
+        if (dirty != IsDirty)
+        {
+            IsDirty = dirty;
+            DirtyChanged?.Invoke(dirty);
+        }
     }
 
     private void BranchFilter_TextChanged(object sender, TextChangedEventArgs e) => ApplyBranchFilter();
@@ -1658,6 +1667,38 @@ public partial class RepoView : UserControl
     }
 
     private Window? DialogOwner => OwnerWindow;
+
+    private void UnstagedMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        ResolveConflictMenuItem.IsEnabled = UnstagedList.SelectedItem is FileChange { StatusLetter: "U" };
+    }
+
+    private void ResolveConflict_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || UnstagedList.SelectedItem is not FileChange { StatusLetter: "U" } change)
+            return;
+
+        var owner = OwnerWindow;
+        if (owner == null)
+            return;
+
+        try
+        {
+            var versions = _git.GetConflictVersions(change.Path);
+            var dialog = new ConflictResolverDialog(versions) { Owner = owner };
+            if (dialog.ShowDialog() != true)
+                return;
+
+            _git.WriteResolvedConflict(change.Path, dialog.Result);
+            ClearDiff();
+            ReloadAll();
+            ShowOperationDone($"Marked '{change.Path}' as resolved");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
 
     private void FileHistory_Click(object sender, RoutedEventArgs e)
     {

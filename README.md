@@ -9,14 +9,14 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
 ## Features
 
 - **Native & light** — single self-contained exe (~61 MB), no Electron/WebView, dark dense UI, custom scrollbars, dark title bar.
-- **Multi-repo tabs** — open as many repositories as you want; each tab keeps its own state; tabs and the active tab are restored on restart.
+- **Multi-repo tabs** — open as many repositories as you want; each tab keeps its own state; tabs and the active tab are restored on restart, can be drag-reordered, middle-click closed, and show an amber dot when the repo has uncommitted changes.
 - **History** — commit graph with swimlane rendering, ref labels, author/SHA/date, commit details (message, parents, click to jump), incremental commit filter (message / author / SHA) and `path:<dir>` search, load more (+400).
 - **Changes & diffs** — staged/unstaged lists, stage/unstage one or all; hunk bars showing line range + git function context with Stage/Unstage; gutter line numbers; word-level intra-line highlighting; multi-select lines (Ctrl/Shift-click) → "Stage selected lines"; "Discard hunk" (confirmed); side-by-side diff; hide whitespace; image diff preview; binary-file placeholder; file history; blame; `F7` / `Shift+F7` change navigation.
-- **UI** — collapsible sidebar sections with counts (Branches/Stashes/Tags/Remotes), branch filter, ahead/behind badges per branch, commit button states the effect ("Commit 2 files to main"), `?` shortcut cheat sheet, tooltips on actions, command palette with shortcut hints.
+- **UI** — collapsible sidebar sections with counts (Branches/Stashes/Tags/Remotes), branch filter, ahead/behind badges per branch, commit button states the effect ("Commit 2 files to main"), `?` shortcut cheat sheet, tooltips on actions, command palette with fuzzy matching, categories, recent-command ordering, and shortcut hints.
 - **Commit workflow** — commit (Ctrl+Enter), amend last commit, undo last local commit (soft reset, disabled when pushed), commit message history.
 - **Remotes & sync** — clone, add/edit remote, fetch, pull (`--ff-only`), push (sets upstream on first push), remote-tracking branches, ahead/behind indicator, cancelable operations.
 - **Git hosting providers** — Bitbucket Cloud, GitHub and GitLab: connect with an API/personal access token (stored in Windows Credential Manager), browse/filter repositories, clone, or add as a remote.
-- **Branching** — create, checkout, rename, delete (merged warning), merge, rebase, cherry-pick, revert, set/clear upstream, conflict workflow with an in-progress operation banner (Continue / Abort), worktree manager (add/list/remove/open in a tab).
+- **Branching** — create, checkout, rename, delete (merged warning), merge, rebase, cherry-pick, revert, set/clear upstream, conflict workflow with an in-progress operation banner (Continue / Abort) and a built-in conflict resolver (ours/theirs/both/editable result, stages the file), worktree manager (add/list/remove/open in a tab).
 - **Everyday tools** — stash (all, selected file, view diff, apply, pop, drop), tags (create, delete, jump to commit), discard changes (file or all), file history, blame.
 - **Workflow** — command palette (Ctrl+K), keyboard shortcuts, file-watcher auto-refresh (debounced), refresh on focus (optional), auto-open last tabs, recent commit messages.
 - **Local & private** — no account required, no telemetry, settings in `%AppData%\BranchFox\settings.json`, secrets only in Windows Credential Manager, local log with rotation.
@@ -87,6 +87,7 @@ CloneDialog           clone URL + destination with progress/cancel
 RemoteDialog          add/edit remote, Browse hosting
 HostingDialog         Bitbucket / GitHub / GitLab connect + repo picker (clone or pick for remote)
 WorktreesDialog       list, add, remove and open worktrees
+ConflictResolverDialog  ours/theirs/both + editable result, writes and stages the file
 FileHistoryDialog     per-file history + diffs
 BlameDialog           read-only blame view
 Services/

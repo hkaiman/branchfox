@@ -138,8 +138,10 @@ internal static class Program
         Assert(g.GetOperationState() == BranchFox.Models.RepoOperation.Merge, "operation should be Merge");
         Assert(g.GetUnstagedChanges().Any(c => c.StatusLetter == "U"), "conflicted file should be U");
 
-        File.WriteAllText(Path.Combine(root, "a.txt"), "resolved\n");
-        g.Stage("a.txt");
+        var versions = g.GetConflictVersions("a.txt");
+        Assert(versions.Ours?.Contains("main") == true, "ours version should contain main branch content");
+        Assert(versions.Theirs?.Contains("feature") == true, "theirs version should contain feature branch content");
+        g.WriteResolvedConflict("a.txt", "resolved\n");
         g.Commit("Merge feature");
         g.RefreshRepository();
         Assert(g.GetOperationState() == BranchFox.Models.RepoOperation.None, "operation should be complete");
@@ -371,6 +373,7 @@ internal static class Program
         _ = new BlameDialog("a.txt", new List<BranchFox.Models.BlameLine>());
         _ = new CloneDialog("C:\\temp");
         _ = new WorktreesDialog("C:\\temp", new GitService());
+        _ = new ConflictResolverDialog(new BranchFox.Models.ConflictVersions { Path = "a.txt", Ours = "ours\n", Theirs = "theirs\n" });
 
         var block = new System.Windows.Controls.TextBlock();
         BranchFox.Controls.InlineBinder.SetSegments(block, new List<BranchFox.Models.DiffSegment>

@@ -1,17 +1,35 @@
-﻿using System.IO;
+﻿using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using BranchFox.Services;
 using Microsoft.Win32;
 
 namespace BranchFox;
 
-public sealed class RepoTab
+public sealed class RepoTab : INotifyPropertyChanged
 {
+    private bool _isDirty;
+
     public string Path { get; init; } = "";
     public string Name { get; init; } = "";
     public RepoView View { get; init; } = null!;
+
+    public bool IsDirty
+    {
+        get => _isDirty;
+        set
+        {
+            if (_isDirty == value)
+                return;
+            _isDirty = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDirty)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 public partial class MainWindow : Window
@@ -19,9 +37,12 @@ public partial class MainWindow : Window
     private readonly List<RepoTab> _tabs = new();
     private List<PaletteCommand> _paletteCommands = new();
     private bool _wasActivated;
+    private Point _tabDragStart;
+    private RepoTab? _dragTab;
 
     private sealed class PaletteCommand
     {
+        public string Category { get; init; } = "";
         public string Title { get; init; } = "";
         public string Shortcut { get; init; } = "";
         public Action Run { get; init; } = () => { };
@@ -164,7 +185,8 @@ public partial class MainWindow : Window
         }
 
         view.OpenPathRequested += path => OpenRepoTab(path, select: true);
-        var tab = new RepoTab { Path = view.RepoPath, Name = view.RepoName, View = view };
+        var tab = new RepoTab { Path = view.RepoPath, Name = view.RepoName, View = view, IsDirty = view.IsDirty };
+        view.DirtyChanged += dirty => tab.IsDirty = dirty;
         _tabs.Add(tab);
         TabsList.Items.Refresh();
 
@@ -304,33 +326,35 @@ public partial class MainWindow : Window
 
         var commands = new List<PaletteCommand>
         {
-            new() { Title = "Open Repository…", Shortcut = "Ctrl+O", Run = () => OpenRepo_Click(this, new RoutedEventArgs()) },
-            new() { Title = "Clone Repository…", Run = () => Clone_Click(this, new RoutedEventArgs()) },
-            new() { Title = "Open from Hosting (Bitbucket / GitHub / GitLab)…", Run = () => Bitbucket_Click(this, new RoutedEventArgs()) },
-            new() { Title = "Settings…", Run = () => Settings_Click(this, new RoutedEventArgs()) },
-            new() { Title = "Keyboard Shortcuts", Shortcut = "?", Run = OpenShortcuts },
-            new() { Title = "Refresh", Shortcut = "Ctrl+R", Run = () => Refresh_Click(this, new RoutedEventArgs()) },
+            new() { Category = "Repo", Title = "Open Repository…", Shortcut = "Ctrl+O", Run = () => OpenRepo_Click(this, new RoutedEventArgs()) },
+            new() { Category = "Repo", Title = "Clone Repository…", Run = () => Clone_Click(this, new RoutedEventArgs()) },
+            new() { Category = "Repo", Title = "Open from Hosting (Bitbucket / GitHub / GitLab)…", Run = () => Bitbucket_Click(this, new RoutedEventArgs()) },
+            new() { Category = "Repo", Title = "Settings…", Run = () => Settings_Click(this, new RoutedEventArgs()) },
+            new() { Category = "Repo", Title = "Keyboard Shortcuts", Shortcut = "?", Run = OpenShortcuts },
+            new() { Category = "Repo", Title = "Refresh", Shortcut = "Ctrl+R", Run = () => Refresh_Click(this, new RoutedEventArgs()) },
         };
 
         if (ActiveView() is { } view)
         {
             commands.AddRange(new[]
             {
-                new PaletteCommand { Title = "New Branch…", Run = () => view.CommandNewBranch() },
-                new PaletteCommand { Title = "Fetch", Run = () => view.CommandFetch() },
-                new PaletteCommand { Title = "Pull", Run = () => view.CommandPull() },
-                new PaletteCommand { Title = "Push", Run = () => view.CommandPush() },
-                new PaletteCommand { Title = "Stage All", Run = () => view.CommandStageAll() },
-                new PaletteCommand { Title = "Unstage All", Run = () => view.CommandUnstageAll() },
-                new PaletteCommand { Title = "Stash All", Run = () => view.CommandStashAll() },
-                new PaletteCommand { Title = "Add Remote…", Run = () => view.CommandAddRemote() },
-                new PaletteCommand { Title = "Add Tag…", Run = () => view.CommandAddTag() },
-                new PaletteCommand { Title = "Worktrees…", Run = () => view.CommandShowWorktrees() },
-                new PaletteCommand { Title = "Search Commits", Shortcut = "Ctrl+F", Run = () => view.CommandFocusFilter() },
-                new PaletteCommand { Title = "Write Commit Message", Shortcut = "Ctrl+Enter", Run = () => view.CommandFocusCommitMessage() },
-                new PaletteCommand { Title = "Clear Commit Filter", Run = () => view.CommandClearFilter() },
-                new PaletteCommand { Title = "Toggle Side-by-Side Diff", Run = () => view.CommandToggleSplit() },
-                new PaletteCommand { Title = "Toggle Hide Whitespace", Run = () => view.CommandToggleWhitespace() },
+                new PaletteCommand { Category = "Git", Title = "New Branch…", Run = () => view.CommandNewBranch() },
+                new PaletteCommand { Category = "Git", Title = "Fetch", Run = () => view.CommandFetch() },
+                new PaletteCommand { Category = "Git", Title = "Pull", Run = () => view.CommandPull() },
+                new PaletteCommand { Category = "Git", Title = "Push", Run = () => view.CommandPush() },
+                new PaletteCommand { Category = "Git", Title = "Stage All", Run = () => view.CommandStageAll() },
+                new PaletteCommand { Category = "Git", Title = "Unstage All", Run = () => view.CommandUnstageAll() },
+                new PaletteCommand { Category = "Git", Title = "Stash All", Run = () => view.CommandStashAll() },
+                new PaletteCommand { Category = "Git", Title = "Add Remote…", Run = () => view.CommandAddRemote() },
+                new PaletteCommand { Category = "Git", Title = "Add Tag…", Run = () => view.CommandAddTag() },
+                new PaletteCommand { Category = "Git", Title = "Worktrees…", Run = () => view.CommandShowWorktrees() },
+                new PaletteCommand { Category = "View", Title = "Search Commits", Shortcut = "Ctrl+F", Run = () => view.CommandFocusFilter() },
+                new PaletteCommand { Category = "View", Title = "Write Commit Message", Shortcut = "Ctrl+Enter", Run = () => view.CommandFocusCommitMessage() },
+                new PaletteCommand { Category = "View", Title = "Clear Commit Filter", Run = () => view.CommandClearFilter() },
+                new PaletteCommand { Category = "View", Title = "Toggle Side-by-Side Diff", Run = () => view.CommandToggleSplit() },
+                new PaletteCommand { Category = "View", Title = "Toggle Hide Whitespace", Run = () => view.CommandToggleWhitespace() },
+                new PaletteCommand { Category = "View", Title = "Next Change in Diff", Shortcut = "F7", Run = () => view.CommandNextChange(false) },
+                new PaletteCommand { Category = "View", Title = "Previous Change in Diff", Shortcut = "Shift+F7", Run = () => view.CommandNextChange(true) },
             });
         }
 
@@ -347,12 +371,67 @@ public partial class MainWindow : Window
         PaletteBox.Text = "";
     }
 
+    private static int FuzzyScore(string query, string text)
+    {
+        if (query.Length == 0)
+            return 0;
+        var qi = 0;
+        var score = 0;
+        var lastMatch = -2;
+        var consecutive = 0;
+        for (var i = 0; i < text.Length && qi < query.Length; i++)
+        {
+            if (char.ToLowerInvariant(text[i]) != char.ToLowerInvariant(query[qi]))
+                continue;
+            score += 10;
+            if (lastMatch == i - 1)
+            {
+                consecutive++;
+                score += consecutive * 5;
+            }
+            else
+            {
+                consecutive = 0;
+            }
+            if (i == 0 || text[i - 1] == ' ' || text[i - 1] == '-' || text[i - 1] == '/')
+                score += 8;
+            lastMatch = i;
+            qi++;
+        }
+        return qi == query.Length ? score : int.MinValue;
+    }
+
     private void FilterPalette()
     {
         var query = PaletteBox.Text.Trim();
-        var filtered = query.Length == 0
-            ? _paletteCommands
-            : _paletteCommands.Where(c => c.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        var recent = SettingsStore.Current.RecentPaletteCommands;
+        int RecentIndex(PaletteCommand c)
+        {
+            var idx = recent.FindIndex(r => string.Equals(r, c.Title, StringComparison.OrdinalIgnoreCase));
+            return idx < 0 ? int.MaxValue : idx;
+        }
+
+        List<PaletteCommand> filtered;
+        if (query.Length == 0)
+        {
+            filtered = _paletteCommands
+                .OrderBy(RecentIndex)
+                .ThenBy(c => c.Category)
+                .ThenBy(c => c.Title)
+                .ToList();
+        }
+        else
+        {
+            filtered = _paletteCommands
+                .Select(c => (Command: c, Score: FuzzyScore(query, c.Title)))
+                .Where(x => x.Score != int.MinValue)
+                .OrderByDescending(x => x.Score)
+                .ThenBy(x => RecentIndex(x.Command))
+                .ThenBy(x => x.Command.Title)
+                .Select(x => x.Command)
+                .ToList();
+        }
+
         PaletteList.ItemsSource = filtered;
         if (filtered.Count > 0)
             PaletteList.SelectedIndex = 0;
@@ -374,6 +453,13 @@ public partial class MainWindow : Window
     {
         if (PaletteList.SelectedItem is not PaletteCommand command)
             return;
+
+        var recent = SettingsStore.Current.RecentPaletteCommands;
+        recent.RemoveAll(r => string.Equals(r, command.Title, StringComparison.OrdinalIgnoreCase));
+        recent.Insert(0, command.Title);
+        if (recent.Count > 8)
+            recent.RemoveRange(8, recent.Count - 8);
+        SettingsStore.Save();
 
         ClosePalette();
         command.Run();
@@ -417,9 +503,97 @@ public partial class MainWindow : Window
 
     private void CloseTab_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: RepoTab tab })
+        if (sender is Button { DataContext: RepoTab tab })
+            CloseTab(tab);
+    }
+
+    private static RepoTab? FindTabFromSource(object? source)
+    {
+        var current = source as DependencyObject;
+        while (current != null)
+        {
+            if (current is Button)
+                return null;
+            if (current is FrameworkElement { DataContext: RepoTab tab })
+                return tab;
+            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    private void TabsList_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            if (FindTabFromSource(e.OriginalSource) is { } tab)
+            {
+                CloseTab(tab);
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (e.ChangedButton == MouseButton.Left)
+        {
+            _tabDragStart = e.GetPosition(TabsList);
+            _dragTab = FindTabFromSource(e.OriginalSource);
+        }
+    }
+
+    private void TabsList_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragTab == null || e.LeftButton != MouseButtonState.Pressed)
             return;
 
+        var position = e.GetPosition(TabsList);
+        if (Math.Abs(position.X - _tabDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(position.Y - _tabDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        var tab = _dragTab;
+        _dragTab = null;
+        DragDrop.DoDragDrop(TabsList, tab, DragDropEffects.Move);
+    }
+
+    private void TabsList_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(RepoTab)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void TabsList_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(RepoTab)) is not RepoTab dragged)
+            return;
+
+        var target = FindTabFromSource(e.OriginalSource);
+        if (target == null || ReferenceEquals(target, dragged))
+            return;
+
+        var from = _tabs.IndexOf(dragged);
+        var targetIndex = _tabs.IndexOf(target);
+        if (from < 0 || targetIndex < 0)
+            return;
+
+        var after = false;
+        if (TabsList.ItemContainerGenerator.ContainerFromItem(target) is FrameworkElement container)
+            after = e.GetPosition(container).X > container.ActualWidth / 2;
+
+        _tabs.RemoveAt(from);
+        if (from < targetIndex)
+            targetIndex--;
+        var insert = after ? targetIndex + 1 : targetIndex;
+        insert = Math.Clamp(insert, 0, _tabs.Count);
+        _tabs.Insert(insert, dragged);
+        TabsList.Items.Refresh();
+        TabsList.SelectedItem = dragged;
+        SaveTabs();
+    }
+
+    private void CloseTab(RepoTab tab)
+    {
         var index = _tabs.IndexOf(tab);
         if (index < 0)
             return;

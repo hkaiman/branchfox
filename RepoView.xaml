@@ -346,7 +346,8 @@
                                      PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ContextMenu>
-                                    <ContextMenu>
+                                    <ContextMenu Opened="UnstagedMenu_Opened">
+                                        <MenuItem x:Name="ResolveConflictMenuItem" Header="Resolve conflict…" Click="ResolveConflict_Click" Tag="unstaged"/>
                                         <MenuItem Header="File history" Click="FileHistory_Click" Tag="unstaged"/>
                                         <MenuItem Header="Blame" Click="Blame_Click" Tag="unstaged"/>
                                         <MenuItem Header="Open file" Click="OpenFile_Click" Tag="unstaged"/>
