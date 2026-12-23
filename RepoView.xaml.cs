@@ -64,35 +64,36 @@ public partial class RepoView : UserControl
     public RepoView()
     {
         InitializeComponent();
-        ShowPage(commit: false);
+        ShowMainPage(fileStatus: false);
     }
 
-    private void ChangesTab_Click(object sender, RoutedEventArgs e) => ShowPage(commit: false);
+    private void ShowHistoryPage_Click(object sender, RoutedEventArgs e) => ShowMainPage(fileStatus: false);
 
-    private void CommitTab_Click(object sender, RoutedEventArgs e) => ShowPage(commit: true);
+    private void ShowFileStatusPage_Click(object sender, RoutedEventArgs e) => ShowMainPage(fileStatus: true);
 
-    private void OpenCommitPage_Click(object sender, RoutedEventArgs e) => ShowPage(commit: true);
-
-    private void ShowPage(bool commit)
+    private void ShowMainPage(bool fileStatus)
     {
-        _showCommitPage = commit;
-        ChangesPage.Visibility = commit ? Visibility.Collapsed : Visibility.Visible;
-        CommitPage.Visibility = commit ? Visibility.Visible : Visibility.Collapsed;
-        UpdatePageTabs();
+        _showCommitPage = fileStatus;
+        HistoryPanel.Visibility = fileStatus ? Visibility.Collapsed : Visibility.Visible;
+        ChangesPanel.Visibility = fileStatus ? Visibility.Visible : Visibility.Collapsed;
+        CommitBar.Visibility = fileStatus ? Visibility.Visible : Visibility.Collapsed;
+        WorkSplitter.Visibility = fileStatus ? Visibility.Visible : Visibility.Collapsed;
+        WorkSplitterRow.Height = fileStatus ? new GridLength(4) : new GridLength(0);
+        LeftColumn.Width = fileStatus ? new GridLength(340) : new GridLength(1.55, GridUnitType.Star);
+        StyleNavButton(HistoryNavButton, !fileStatus);
+        StyleNavButton(FileStatusNavButton, fileStatus);
     }
 
-    private void UpdatePageTabs()
-    {
-        StylePageTab(ChangesTabButton, !_showCommitPage);
-        StylePageTab(CommitTabButton, _showCommitPage);
-    }
-
-    private void StylePageTab(Button button, bool active)
+    private void StyleNavButton(Button button, bool active)
     {
         button.Background = active ? MakeBrush("#1E2B42") : Brushes.Transparent;
-        button.Foreground = active ? MakeBrush("#E6EDF3") : MakeBrush("#8B96A8");
+        button.Foreground = active ? MakeBrush("#E6EDF3") : MakeBrush("#9BA7B8");
         button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
     }
+
+    public void CommandShowFileStatusPage() => ShowMainPage(fileStatus: true);
+
+    public void CommandShowHistoryPage() => ShowMainPage(fileStatus: false);
 
     private Window? OwnerWindow => Window.GetWindow(this);
 
@@ -220,7 +221,7 @@ public partial class RepoView : UserControl
 
     public void CommandFocusCommitMessage()
     {
-        ShowPage(commit: true);
+        ShowMainPage(fileStatus: true);
         CommitMessageBox.Focus();
         CommitMessageBox.CaretIndex = CommitMessageBox.Text.Length;
     }
@@ -294,14 +295,14 @@ public partial class RepoView : UserControl
         StagedHeader.Text = $"Staged ({_staged.Count})";
         UnstagedHeader.Text = $"Unstaged ({_unstaged.Count})";
         StatusChangesText.Text = $"{_staged.Count} staged · {_unstaged.Count} unstaged";
-        ChangesCountText.Text = $"{_staged.Count} staged · {_unstaged.Count} unstaged";
-        CommitStagedList.ItemsSource = _staged;
+        var total = _staged.Count + _unstaged.Count;
+        FileStatusNavText.Text = total > 0 ? $"File Status ({total})" : "File Status";
         var branch = _currentBranch.Length > 0 ? _currentBranch : "repository";
         CommitSummaryText.Text = _staged.Count > 0
             ? $"Commit to {branch} · {_staged.Count} file{(_staged.Count == 1 ? "" : "s")} staged"
-            : "No staged files — stage changes on the Changes page first.";
-        CommitTabButton.Content = _staged.Count > 0 ? $"Commit ({_staged.Count})" : "Commit";
-        OpenCommitButton.Content = _staged.Count > 0 ? $"Review & Commit ({_staged.Count})" : "Review & Commit";
+            : _unstaged.Count > 0
+                ? $"{_unstaged.Count} unstaged change{(_unstaged.Count == 1 ? "" : "s")} — stage files on the left to commit"
+                : "No local changes";
         UpdateCommitButtonLabel();
 
         var dirty = _staged.Count + _unstaged.Count > 0;
@@ -934,23 +935,6 @@ public partial class RepoView : UserControl
         }
     }
 
-    private void CommitStagedList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (CommitStagedList.SelectedItem is not FileChange change)
-            return;
-
-        CommitDetailsPanel.Visibility = Visibility.Collapsed;
-
-        try
-        {
-            ShowFileDiff(change, staged: true);
-        }
-        catch (Exception ex)
-        {
-            ShowError(ex);
-        }
-    }
-
     private void UnstagedList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (UnstagedList.SelectedItem is not FileChange change)
@@ -1086,7 +1070,6 @@ public partial class RepoView : UserControl
             _draftBeforeAmend = "";
             AmendCheckBox.IsChecked = false;
             CommitMessageBox.Clear();
-            ShowPage(commit: false);
             ClearDiff();
             ReloadAll();
             ShowOperationDone(amending ? "Commit amended" : "Committed");
