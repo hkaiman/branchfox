@@ -14,12 +14,6 @@ public static class BitbucketConfigStore
 {
     private const string Target = "BranchFox:bitbucket";
     private const string TokenUser = "x-bitbucket-api-token-auth";
-    private static readonly string FilePath = Path.Combine(AppPaths.SettingsDir, "bitbucket.json");
-
-    private sealed class Stored
-    {
-        public string Workspace { get; set; } = "";
-    }
 
     private static bool _loaded;
     private static string _workspace = "";
@@ -31,17 +25,7 @@ public static class BitbucketConfigStore
             return;
         _loaded = true;
 
-        try
-        {
-            if (File.Exists(FilePath))
-            {
-                var stored = JsonSerializer.Deserialize<Stored>(File.ReadAllText(FilePath));
-                _workspace = stored?.Workspace?.Trim() ?? "";
-            }
-        }
-        catch
-        {
-        }
+        _workspace = SettingsStore.Current.BitbucketWorkspace?.Trim() ?? "";
 
         try
         {
@@ -81,14 +65,8 @@ public static class BitbucketConfigStore
     {
         EnsureLoaded();
         _workspace = workspace.Trim();
-        try
-        {
-            Directory.CreateDirectory(AppPaths.SettingsDir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Stored { Workspace = _workspace }));
-        }
-        catch
-        {
-        }
+        SettingsStore.Current.BitbucketWorkspace = _workspace;
+        SettingsStore.Save();
 
         if (!string.IsNullOrWhiteSpace(newToken))
         {
@@ -103,14 +81,8 @@ public static class BitbucketConfigStore
         EnsureLoaded();
         _workspace = "";
         _token = "";
-        try
-        {
-            if (File.Exists(FilePath))
-                File.Delete(FilePath);
-        }
-        catch
-        {
-        }
+        SettingsStore.Current.BitbucketWorkspace = null;
+        SettingsStore.Save();
         try
         {
             CredentialStore.Delete(Target);

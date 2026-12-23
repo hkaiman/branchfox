@@ -1,0 +1,113 @@
+# BranchFox
+
+A lightweight, native Git desktop client for Windows — a fast alternative to SourceTree and other heavy Electron-based Git GUIs.
+
+Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for network/merge/rebase/stash operations so Git Credential Manager, SSH agent, hooks, and filters work out of the box.
+
+<img src="Assets/logo-128.png" width="96" alt="BranchFox logo"/>
+
+## Features
+
+- **Native & light** — single self-contained exe (~61 MB), no Electron/WebView, dark dense UI, custom scrollbars, dark title bar.
+- **Multi-repo tabs** — open as many repositories as you want; each tab keeps its own state; tabs and the active tab are restored on restart.
+- **History** — commit graph with swimlane rendering, ref labels, author/SHA/date, commit details (message, parents, click to jump), incremental commit filter (message / author / SHA) and `path:<dir>` search, load more (+400).
+- **Changes & diffs** — staged/unstaged lists, stage/unstage one or all, stage hunk / unstage hunk / stage line, side-by-side diff, hide whitespace, image diff preview, file history, blame.
+- **Commit workflow** — commit (Ctrl+Enter), amend last commit, undo last local commit (soft reset, disabled when pushed), commit message history.
+- **Remotes & sync** — clone, add/edit remote, fetch, pull (`--ff-only`), push (sets upstream on first push), remote-tracking branches, ahead/behind indicator, cancelable operations.
+- **Bitbucket Cloud** — connect with an Atlassian API token (stored in Windows Credential Manager), browse/filter workspace repositories, clone, or add as a remote.
+- **Branching** — create, checkout, rename, delete (merged warning), merge, rebase, cherry-pick, revert, set/clear upstream, conflict workflow with an in-progress operation banner (Continue / Abort).
+- **Everyday tools** — stash (all, selected file, view diff, apply, pop, drop), tags (create, delete, jump to commit), discard changes (file or all), file history, blame.
+- **Workflow** — command palette (Ctrl+K), keyboard shortcuts, file-watcher auto-refresh (debounced), refresh on focus (optional), auto-open last tabs, recent commit messages.
+- **Local & private** — no account required, no telemetry, settings in `%AppData%\BranchFox\settings.json`, secrets only in Windows Credential Manager, local log with rotation.
+
+## Requirements
+
+- Windows 10/11 (x64)
+- [Git for Windows](https://git-scm.com/download/win) installed and on `PATH` (used for clone/fetch/pull/push, merge/rebase/cherry-pick/revert, stash, blame/file history, patch staging)
+- For running from source: .NET 9 SDK
+
+## Download / Run
+
+- Use a release build from GitHub Releases, or build a standalone exe:
+  ```powershell
+  .\scripts\build-release.ps1          # -> dist\BranchFox-v<version>-win-x64.zip
+  ```
+- Optional installer (requires [Inno Setup](https://jrsoftware.org/isinfo.php)):
+  ```powershell
+  iscc .\installer\BranchFox.iss       # -> dist\BranchFox-Setup-<version>.exe
+  ```
+- Run from source:
+  ```powershell
+  dotnet run
+  dotnet run -- "C:\path\to\repo" "C:\path\to\other-repo"   # open tabs from CLI
+  ```
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+K` | Command palette |
+| `Ctrl+O` | Open repository |
+| `Ctrl+R` | Refresh active repository |
+| `Ctrl+F` | Focus commit filter |
+| `Ctrl+Enter` | Commit (in the commit message box) |
+
+Palette commands include: Open/Clone/Bitbucket, Settings, New Branch, Fetch, Pull, Push, Stage All, Unstage All, Stash All, Add Remote, Add Tag, Search Commits, Write Commit Message, Clear Filter, Toggle Side-by-Side, Toggle Hide Whitespace.
+
+Mouse: double-click a branch to checkout, a remote branch to create/checkout a local tracking branch, a staged/unstaged file to stage/unstage it, a stash to apply it, a tag to jump to its commit. Right-click for context actions (discard, stash file, file history, blame, branch ops, cherry-pick/revert, commit diff actions).
+
+## Bitbucket Cloud setup
+
+1. Create an Atlassian API token with **Bitbucket** scopes: `read:repository:bitbucket` to list/clone and `write:repository:bitbucket` to push.
+2. In BranchFox open **Bitbucket**, enter your workspace slug and the API token.
+3. The token is stored in **Windows Credential Manager** (target `BranchFox:bitbucket`); only the workspace slug goes into `settings.json`.
+4. The same token is passed to Git for `bitbucket.org` HTTPS operations via environment-based `http.extraheader` — never written to the remote URL or `.git/config`.
+
+## Settings & data locations
+
+- Settings: `%AppData%\BranchFox\settings.json` (open tabs/active tab, clone folder, Bitbucket workspace, confirmations, refresh-on-focus, file-watcher toggle, recent commit messages)
+- Logs: `%AppData%\BranchFox\logs\branchfox.log` (local only, rotates at 2 MB)
+- Bitbucket API token: Windows Credential Manager (`BranchFox:bitbucket`)
+- Existing legacy files (`tabs.txt`, `clone-parent.txt`, `bitbucket.json`, `last-repo.txt`) are migrated automatically on first load.
+
+## Architecture
+
+```
+App.xaml              shared dark theme, styles, templates, context menu styles
+MainWindow.xaml/.cs   window chrome, repo tabs (persisted), welcome, command palette, settings
+RepoView.xaml/.cs     per-repository UI: branches/stashes/tags/remotes, history, changes, diff, status bar
+SettingsDialog        general settings, clone destination, recent messages
+CloneDialog           clone URL + destination with progress/cancel
+RemoteDialog          add/edit remote, Browse Bitbucket
+BitbucketDialog       Bitbucket connect + repo picker (clone or pick for remote)
+FileHistoryDialog     per-file history + diffs
+BlameDialog           read-only blame view
+Services/
+  GitService.cs       LibGit2Sharp local operations (status, staging, commit, amend, undo, diff,
+                      branches, tags, stash list, remotes, sync status, blame, image blobs, patches)
+  GitRunner.cs        spawns system git (ArgumentList, streaming output, cancel, friendly errors)
+  NetworkService.cs   clone / fetch / pull / push
+  PatchBuilder.cs     unified-diff parsing, hunk/line patch rebuilding
+  DiffParser.cs       diff line tagging, split rows, hide-whitespace collapsing
+  BitbucketService.cs Bitbucket Cloud REST v2 client (Bearer API token)
+  BitbucketConfigStore.cs / CredentialStore.cs / SettingsStore.cs / Log.cs
+  AppPaths.cs
+Controls/GraphCell.cs commit swimlane renderer
+Models.cs             UI/service models
+tests/BranchFox.Tests integration test runner
+installer/BranchFox.iss Inno Setup script
+scripts/build-release.ps1  publish + zip script
+ROADMAP.md            phase-by-phase plan
+```
+
+## Tests
+
+```powershell
+dotnet run --project tests\BranchFox.Tests\BranchFox.Tests.csproj
+```
+
+Covers staging/unstaging/commit/diff, branches, merge conflicts, clone/push/fetch against a bare remote, hunk/line staging, diff parser split/hide-whitespace, Bitbucket parsing/error mapping, tags/stashes, and headless XAML instantiation of views and dialogs.
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md). Deferred items: light theme, 50k-commit performance benchmark, built-in conflict resolver, interactive rebase, Bitbucket Server/Data Center, GitHub/GitLab providers, PR review.

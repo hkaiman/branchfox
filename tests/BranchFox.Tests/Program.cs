@@ -1,0 +1,292 @@
+using System.IO;
+using System.Text.Json;
+using BranchFox;
+using BranchFox.Services;
+
+internal static class Program
+{
+    private static int _passed;
+    private static int _failed;
+
+    [STAThread]
+    private static int Main()
+    {
+        var tests = new (string Name, Action Run)[]
+        {
+            ("Stage / unstage / commit / diff", StageUnstageCommitDiff),
+            ("Branches: checkout, rename, merge, delete", BranchesFlow),
+            ("Merge conflict: resolve, stage, merge commit", MergeConflictFlow),
+            ("Clone / push / fetch against a bare remote", ClonePushFetchFlow),
+            ("Hunk and line staging", HunkAndLineStagingFlow),
+            ("Diff parser: split rows + hide whitespace", DiffParserFlow),
+            ("Bitbucket parse + error mapping", BitbucketFlow),
+            ("Tags, stashes, commit details", TagsStashesFlow),
+            ("Headless XAML: views and dialogs instantiate", HeadlessXamlFlow),
+        };
+
+        foreach (var test in tests)
+        {
+            try
+            {
+                test.Run();
+                _passed++;
+                Console.WriteLine($"PASS  {test.Name}");
+            }
+            catch (Exception ex)
+            {
+                _failed++;
+                Console.WriteLine($"FAIL  {test.Name}");
+                Console.WriteLine("      " + ex.Message.Replace("\n", "\n      "));
+            }
+        }
+
+        Console.WriteLine();
+        Console.WriteLine($"{_passed} passed, {_failed} failed");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static void Assert(bool condition, string message)
+    {
+        if (!condition)
+            throw new Exception(message);
+    }
+
+    private static string NewScratchRepo(string name)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "opencode", ($"bf-test-{name}-{Guid.NewGuid():N}")[..40]);
+        Directory.CreateDirectory(root);
+        GitRunner.RunAsync(new[] { "init", "-b", "main" }, root).GetAwaiter().GetResult();
+        GitRunner.RunAsync(new[] { "config", "user.email", "test@example.com" }, root).GetAwaiter().GetResult();
+        GitRunner.RunAsync(new[] { "config", "user.name", "BranchFox Test" }, root).GetAwaiter().GetResult();
+        return root;
+    }
+
+    private static void Git(string dir, params string[] args) =>
+        GitRunner.RunAsync(args, dir).GetAwaiter().GetResult();
+
+    private static void StageUnstageCommitDiff()
+    {
+        var root = NewScratchRepo("basic");
+        using var g = new GitService();
+        g.Open(root);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "one\n");
+        g.Stage("a.txt");
+        Assert(g.GetStagedChanges().Count == 1, "file should be staged");
+        g.Commit("first commit");
+        Assert(g.GetCommits().Count == 1, "expected 1 commit");
+        Assert(g.GetStagedChanges().Count == 0, "index should be clean");
+
+        File.WriteAllText(Path.Combine(root, "a.txt"), "two\n");
+        var unstaged = g.GetUnstagedChanges();
+        Assert(unstaged.Count == 1 && unstaged[0].StatusLetter == "M", "expected modified unstaged file");
+        var diff = g.GetUnstagedDiff("a.txt", false);
+        Assert(diff.Contains("+two"), "diff should contain new line");
+        g.Stage("a.txt");
+        Assert(g.GetStagedDiff("a.txt").Contains("+two"), "staged diff should contain new line");
+        g.Unstage("a.txt");
+        Assert(g.GetStagedChanges().Count == 0, "file should be unstaged");
+    }
+
+    private static void BranchesFlow()
+    {
+        var root = NewScratchRepo("branches");
+        using var g = new GitService();
+        g.Open(root);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "one\n");
+        g.Stage("a.txt");
+        g.Commit("base");
+        g.CreateBranch("feature");
+        File.WriteAllText(Path.Combine(root, "b.txt"), "feature\n");
+        g.Stage("b.txt");
+        g.Commit("feature work");
+        g.Checkout("main");
+        Assert(g.GetBranches().Single(b => b.IsCurrent).Name == "main", "current branch should be main");
+        g.RenameBranch("feature", "feature-2");
+        Assert(g.GetBranches().Any(b => b.Name == "feature-2"), "renamed branch should exist");
+        Assert(!g.IsBranchMergedIntoHead("feature-2"), "branch should not be merged yet");
+        Git(root, "merge", "--no-edit", "feature-2");
+        g.RefreshRepository();
+        Assert(g.IsBranchMergedIntoHead("feature-2"), "branch should be merged");
+        g.DeleteBranch("feature-2", force: false);
+        Assert(g.GetBranches().All(b => b.Name != "feature-2"), "deleted branch should be gone");
+    }
+
+    private static void MergeConflictFlow()
+    {
+        var root = NewScratchRepo("conflict");
+        using var g = new GitService();
+        g.Open(root);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "base\n");
+        g.Stage("a.txt");
+        g.Commit("base");
+        g.CreateBranch("feature");
+        File.WriteAllText(Path.Combine(root, "a.txt"), "feature\n");
+        g.Stage("a.txt");
+        g.Commit("feature change");
+        g.Checkout("main");
+        File.WriteAllText(Path.Combine(root, "a.txt"), "main\n");
+        g.Stage("a.txt");
+        g.Commit("main change");
+
+        var conflictRaised = false;
+        try { Git(root, "merge", "--no-edit", "feature"); }
+        catch (GitOperationException) { conflictRaised = true; }
+        Assert(conflictRaised, "merge should conflict");
+        g.RefreshRepository();
+        Assert(g.GetOperationState() == BranchFox.Models.RepoOperation.Merge, "operation should be Merge");
+        Assert(g.GetUnstagedChanges().Any(c => c.StatusLetter == "U"), "conflicted file should be U");
+
+        File.WriteAllText(Path.Combine(root, "a.txt"), "resolved\n");
+        g.Stage("a.txt");
+        g.Commit("Merge feature");
+        g.RefreshRepository();
+        Assert(g.GetOperationState() == BranchFox.Models.RepoOperation.None, "operation should be complete");
+        var head = g.GetCommitDetails(g.GetBranches().Single(b => b.IsCurrent).TipSha!);
+        Assert(head.ParentShas.Length == 2, "merge commit should have 2 parents");
+    }
+
+    private static void ClonePushFetchFlow()
+    {
+        var remote = Path.Combine(Path.GetTempPath(), "opencode", $"bf-remote-{Guid.NewGuid():N}.git");
+        Directory.CreateDirectory(remote);
+        Git(remote, "init", "--bare", "-b", "main");
+
+        var work = NewScratchRepo("push");
+        using (var g = new GitService())
+        {
+            g.Open(work);
+            File.WriteAllText(Path.Combine(work, "a.txt"), "content\n");
+            g.Stage("a.txt");
+            g.Commit("initial");
+            g.AddOrUpdateRemote("origin", remote);
+            var push = g.GetPushInfo();
+            NetworkService.PushAsync(work, push.Remote, push.Branch, push.SetUpstream, null, default).GetAwaiter().GetResult();
+            g.RefreshRepository();
+            Assert(g.GetSyncStatus().HasUpstream, "branch should track origin/main");
+            Assert(g.GetRemoteBranches().Any(b => b.FriendlyName == "origin/main"), "remote branch should be listed");
+        }
+
+        var clone = Path.Combine(Path.GetTempPath(), "opencode", ($"bf-clone-{Guid.NewGuid():N}")[..40]);
+        NetworkService.CloneAsync(remote, clone, null, default).GetAwaiter().GetResult();
+        using (var g = new GitService())
+        {
+            g.Open(clone);
+            Assert(g.GetCommits().Count == 1, "clone should contain 1 commit");
+            NetworkService.FetchAsync(clone, null, default).GetAwaiter().GetResult();
+            g.RefreshRepository();
+            Assert(g.GetRemoteBranches().Any(b => b.FriendlyName == "origin/main"), "fetch should keep remote branch");
+        }
+    }
+
+    private static void HunkAndLineStagingFlow()
+    {
+        var root = NewScratchRepo("staging");
+        using var g = new GitService();
+        g.Open(root);
+        var file = Path.Combine(root, "notes.txt");
+        File.WriteAllText(file, "top\nline1\nline2\nline3\nline4\nbottom\n");
+        g.Stage("notes.txt");
+        g.Commit("add notes");
+
+        File.WriteAllText(file, "TOP\nline1\nline2\nline3\nline4\nBOTTOM\n");
+        g.StageHunk("notes.txt", 0);
+        var staged = g.GetStagedDiff("notes.txt");
+        Assert(staged.Contains("+TOP") && staged.Contains("+BOTTOM"), "both changes should be staged");
+        Assert(!g.GetUnstagedDiff("notes.txt", false).Contains("+TOP"), "unstaged diff should no longer show TOP");
+        g.UnstageHunk("notes.txt", 0);
+        Assert(g.GetStagedChanges().Count == 0, "hunk should be unstaged");
+
+        g.DiscardChange("notes.txt", false);
+        File.WriteAllText(file, "top\nline1\nline2 changed\nline3\nadded line\nline4\nbottom\n");
+        var parsed = DiffParser.Parse(g.GetUnstagedDiff("notes.txt", false), DiffActionMode.StageUnstaged);
+        var added = parsed.First(l => l.Kind == "add" && l.Text == "+added line");
+        g.StageLine("notes.txt", added.HunkIndex, added.BodyIndex);
+        staged = g.GetStagedDiff("notes.txt");
+        Assert(staged.Contains("+added line") && !staged.Contains("+line2 changed"), "only added line should be staged");
+
+        parsed = DiffParser.Parse(g.GetUnstagedDiff("notes.txt", false), DiffActionMode.StageUnstaged);
+        var replaced = parsed.First(l => l.Kind == "add" && l.Text == "+line2 changed");
+        g.StageLine("notes.txt", replaced.HunkIndex, replaced.BodyIndex);
+        staged = g.GetStagedDiff("notes.txt");
+        Assert(staged.Contains("+line2 changed") && staged.Contains("-line2"), "replacement should stage both sides");
+        Assert(g.GetUnstagedChanges().Count == 0, "working tree should now match index");
+    }
+
+    private static void DiffParserFlow()
+    {
+        var patch = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-a b\n+ab\n same\n";
+        var lines = DiffParser.Parse(patch, DiffActionMode.StageUnstaged);
+        var hunk = lines.First(l => l.Kind == "hunk");
+        Assert(hunk.CanStageHunk && hunk.HunkActionLabel == "Stage hunk", "hunk header should be actionable");
+        var hidden = DiffParser.HideWhitespaceOnlyChanges(lines);
+        Assert(hidden.All(l => l.Kind != "remove" && l.Kind != "add"), "whitespace-only change should collapse to context");
+
+        var split = DiffParser.ToSplitRows(DiffParser.Parse("diff --git a/x b/x\n@@ -1 +1 @@\n-old\n+new\n ctx\n"));
+        var changeRow = split.First(r => !r.IsFull && r.LeftKind == "remove");
+        Assert(changeRow.RightKind == "add" && changeRow.LeftText == "-old" && changeRow.RightText == "+new", "split row should pair removed/added lines");
+    }
+
+    private static void BitbucketFlow()
+    {
+        var json = """
+        {
+          "name": "Demo",
+          "slug": "demo",
+          "full_name": "team/demo",
+          "description": "demo repo",
+          "is_private": true,
+          "updated_on": "2026-12-20T10:15:00+00:00",
+          "links": { "clone": [ { "name": "https", "href": "https://bitbucket.org/team/demo.git" } ] }
+        }
+        """;
+        using var doc = JsonDocument.Parse(json);
+        var repo = BitbucketService.ParseRepository(doc.RootElement, "team");
+        Assert(repo.FullName == "team/demo" && repo.IsPrivate && repo.CloneUrl == "https://bitbucket.org/team/demo.git", "repo parse failed");
+
+        Assert(BitbucketService.MapError(System.Net.HttpStatusCode.Unauthorized, "team").Contains("authentication", StringComparison.OrdinalIgnoreCase), "401 mapping");
+        Assert(BitbucketService.MapError(System.Net.HttpStatusCode.Forbidden, "team").Contains("read:repository:bitbucket"), "403 mapping");
+        Assert(BitbucketService.MapError(System.Net.HttpStatusCode.NotFound, "team").Contains("team"), "404 mapping");
+
+        var caught = false;
+        try { BitbucketService.ListRepositoriesAsync("team", " ", null, default).GetAwaiter().GetResult(); }
+        catch (BitbucketException) { caught = true; }
+        Assert(caught, "empty token should throw BitbucketException");
+    }
+
+    private static void TagsStashesFlow()
+    {
+        var root = NewScratchRepo("tags");
+        using var g = new GitService();
+        g.Open(root);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "one\n");
+        g.Stage("a.txt");
+        g.Commit("base");
+        var headSha = g.GetBranches().Single(b => b.IsCurrent).TipSha!;
+        g.CreateTag("v1", headSha);
+        Assert(g.GetTags().Any(t => t.Name == "v1"), "tag should exist");
+        g.DeleteTag("v1");
+        Assert(g.GetTags().Count == 0, "tag should be deleted");
+
+        File.WriteAllText(Path.Combine(root, "a.txt"), "stashed\n");
+        Git(root, "stash", "push", "-u");
+        g.RefreshRepository();
+        var stashes = g.GetStashes();
+        Assert(stashes.Count == 1 && stashes[0].Ref == "stash@{0}", "stash should be listed");
+        Assert(g.GetStashDiff(stashes[0].Ref).Contains("+stashed"), "stash diff should show changes");
+        Git(root, "stash", "apply", stashes[0].Ref);
+        g.RefreshRepository();
+        Assert(g.GetUnstagedChanges().Any(c => c.Path == "a.txt"), "stash apply should restore changes");
+    }
+
+    private static void HeadlessXamlFlow()
+    {
+        var app = new App();
+        app.InitializeComponent();
+        _ = new RepoView();
+        _ = new MainWindow();
+        _ = new SettingsDialog();
+        _ = new FileHistoryDialog("a.txt", new List<BranchFox.Models.FileHistoryEntry>(), _ => "");
+        _ = new BlameDialog("a.txt", new List<BranchFox.Models.BlameLine>());
+        _ = new CloneDialog("C:\\temp");
+    }
+}

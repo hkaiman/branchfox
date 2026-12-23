@@ -33,6 +33,8 @@ public partial class RepoView : UserControl
     private DiffLine? _contextDiffLine;
     private bool _splitView;
     private bool _hideWhitespace;
+    private FileSystemWatcher? _watcher;
+    private DispatcherTimer? _watchTimer;
 
     private static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".tif", ".tiff" };
 
@@ -63,9 +65,106 @@ public partial class RepoView : UserControl
         _git.Open(path);
         RepoPath = _git.RepoPath ?? path;
         ReloadAll();
+        ApplySettings();
     }
 
     public void Refresh() => ReloadAll();
+
+    public void ApplySettings()
+    {
+        if (SettingsStore.Current.AutoRefreshOnFileChanges)
+            StartWatcher();
+        else
+            StopWatcher();
+    }
+
+    private void StartWatcher()
+    {
+        StopWatcher();
+        if (!_git.IsOpen || RepoPath.Length == 0 || !Directory.Exists(RepoPath))
+            return;
+
+        try
+        {
+            _watcher = new FileSystemWatcher(RepoPath)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size,
+                InternalBufferSize = 32 * 1024,
+            };
+            _watcher.Changed += OnFileSystemEvent;
+            _watcher.Created += OnFileSystemEvent;
+            _watcher.Deleted += OnFileSystemEvent;
+            _watcher.Renamed += OnFileSystemRenamed;
+            _watcher.Error += (_, _) => { };
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("File watcher start failed", ex);
+            StopWatcher();
+        }
+    }
+
+    private void StopWatcher()
+    {
+        if (_watcher == null)
+            return;
+        try
+        {
+            _watcher.EnableRaisingEvents = false;
+        }
+        catch
+        {
+        }
+        _watcher.Dispose();
+        _watcher = null;
+    }
+
+    private void OnFileSystemRenamed(object sender, RenamedEventArgs e) => OnFileSystemEvent(sender, e);
+
+    private void OnFileSystemEvent(object sender, FileSystemEventArgs e)
+    {
+        var full = e.FullPath ?? "";
+        var marker = Path.DirectorySeparatorChar + ".git" + Path.DirectorySeparatorChar;
+        var gitIndex = full.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (gitIndex >= 0)
+        {
+            var relative = full[(gitIndex + marker.Length)..].Replace('\\', '/');
+            if (!(relative.StartsWith("refs/", StringComparison.OrdinalIgnoreCase) ||
+                  relative.Equals("index", StringComparison.OrdinalIgnoreCase) ||
+                  relative.Equals("HEAD", StringComparison.OrdinalIgnoreCase) ||
+                  relative.Equals("MERGE_HEAD", StringComparison.OrdinalIgnoreCase) ||
+                  relative.Equals("CHERRY_PICK_HEAD", StringComparison.OrdinalIgnoreCase) ||
+                  relative.Equals("REBASE_HEAD", StringComparison.OrdinalIgnoreCase) ||
+                  relative.Equals("REVERT_HEAD", StringComparison.OrdinalIgnoreCase)))
+                return;
+        }
+
+        if (!Dispatcher.CheckAccess())
+            Dispatcher.BeginInvoke(new Action(ScheduleWatchRefresh));
+        else
+            ScheduleWatchRefresh();
+    }
+
+    private void ScheduleWatchRefresh()
+    {
+        if (!IsVisible || _busy || !_git.IsOpen)
+            return;
+
+        if (_watchTimer == null)
+        {
+            _watchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            _watchTimer.Tick += (_, _) =>
+            {
+                _watchTimer?.Stop();
+                if (_git.IsOpen && !_busy && IsVisible)
+                    Refresh();
+            };
+        }
+        _watchTimer.Stop();
+        _watchTimer.Start();
+    }
 
     public void CommandNewBranch() => NewBranch_Click(this, new RoutedEventArgs());
     public void CommandFetch() => Fetch_Click(this, new RoutedEventArgs());
@@ -96,6 +195,14 @@ public partial class RepoView : UserControl
     public void Dispose()
     {
         _clearOperationTimer?.Stop();
+        _watchTimer?.Stop();
+        _watchTimer = null;
+        _filterTimer?.Stop();
+        _filterTimer = null;
+        _filterCts?.Cancel();
+        _filterCts?.Dispose();
+        _filterCts = null;
+        StopWatcher();
         _opCts?.Cancel();
         _opCts?.Dispose();
         _opCts = null;
@@ -797,6 +904,7 @@ public partial class RepoView : UserControl
             else
                 _git.Commit(message);
 
+            SettingsStore.AddRecentCommitMessage(message);
             _draftBeforeAmend = "";
             AmendCheckBox.IsChecked = false;
             CommitMessageBox.Clear();
@@ -808,6 +916,39 @@ public partial class RepoView : UserControl
         {
             ShowError(ex);
         }
+    }
+
+    private void Recent_Click(object sender, RoutedEventArgs e)
+    {
+        var messages = SettingsStore.Current.RecentCommitMessages;
+        if (messages.Count == 0)
+        {
+            ShowOperationDone("No recent commit messages yet");
+            return;
+        }
+
+        var menu = new ContextMenu { PlacementTarget = RecentButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var message in messages)
+        {
+            var firstLine = message.Split('\n')[0];
+            var header = firstLine.Length > 64 ? firstLine[..64] + "…" : firstLine;
+            var item = new MenuItem { Header = header, ToolTip = message };
+            item.Click += (_, _) =>
+            {
+                CommitMessageBox.Text = message;
+                CommitMessageBox.CaretIndex = CommitMessageBox.Text.Length;
+                CommitMessageBox.Focus();
+            };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private bool ConfirmAction(string message, string title)
+    {
+        if (!SettingsStore.Current.ConfirmDestructiveActions)
+            return true;
+        return MessageBox.Show(OwnerWindow!, message, title, MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
     }
 
     private void AmendCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -867,13 +1008,9 @@ public partial class RepoView : UserControl
         }
 
         var summary = state.HeadMessage.Split('\n')[0];
-        var confirm = MessageBox.Show(
-            OwnerWindow!,
-            $"Undo the last commit {state.HeadShortSha}?\n\n{summary}\n\nIts changes will stay staged.",
-            "Undo last commit",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction(
+                $"Undo the last commit {state.HeadShortSha}?\n\n{summary}\n\nIts changes will stay staged.",
+                "Undo last commit"))
             return;
 
         try
@@ -911,13 +1048,9 @@ public partial class RepoView : UserControl
         if (!_git.IsOpen || _busy || UnstagedList.SelectedItem is not FileChange change)
             return;
 
-        var confirm = MessageBox.Show(
-            OwnerWindow!,
-            $"Discard changes to {change.DisplayPath}?\n\nThis cannot be undone.",
-            "Discard changes",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction(
+                $"Discard changes to {change.DisplayPath}?\n\nThis cannot be undone.",
+                "Discard changes"))
             return;
 
         try
@@ -936,13 +1069,9 @@ public partial class RepoView : UserControl
         if (!_git.IsOpen || _busy || _unstaged.Count == 0)
             return;
 
-        var confirm = MessageBox.Show(
-            OwnerWindow!,
-            $"Discard all {_unstaged.Count} unstaged change(s)?\n\nUntracked files will be deleted. This cannot be undone.",
-            "Discard all changes",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction(
+                $"Discard all {_unstaged.Count} unstaged change(s)?\n\nUntracked files will be deleted. This cannot be undone.",
+                "Discard all changes"))
             return;
 
         try
@@ -1018,8 +1147,7 @@ public partial class RepoView : UserControl
         if (_busy || StashesList.SelectedItem is not StashInfo stash)
             return;
 
-        var confirm = MessageBox.Show(OwnerWindow!, $"Drop {stash.Ref}?\n\n{stash.Message}", "Drop stash", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction($"Drop {stash.Ref}?\n\n{stash.Message}", "Drop stash"))
             return;
 
         await RunStashActionAsync("drop", stash);
@@ -1330,8 +1458,7 @@ public partial class RepoView : UserControl
         var message = merged
             ? $"Delete branch '{branch.Name}'?"
             : $"Branch '{branch.Name}' has commits that are not merged into '{_currentBranch}'.\n\nDelete it anyway? Its commits will be removed.";
-        var confirm = MessageBox.Show(OwnerWindow!, message, "Delete branch", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction(message, "Delete branch"))
             return;
 
         try
@@ -1437,8 +1564,7 @@ public partial class RepoView : UserControl
         if (args == null)
             return;
 
-        var confirm = MessageBox.Show(OwnerWindow!, $"Abort the in-progress {_currentOperation.ToString().ToLowerInvariant()}?", "Abort operation", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction($"Abort the in-progress {_currentOperation.ToString().ToLowerInvariant()}?", "Abort operation"))
             return;
 
         await RunGitCommandAsync("Aborting…", args, $"{_currentOperation} aborted");
@@ -1768,6 +1894,7 @@ public partial class RepoView : UserControl
 
     private void ShowError(Exception ex)
     {
+        Log.Error("RepoView error", ex);
         var owner = OwnerWindow;
         if (owner != null)
             MessageBox.Show(owner, ex.Message, "BranchFox", MessageBoxButton.OK, MessageBoxImage.Warning);

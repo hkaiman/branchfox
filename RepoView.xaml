@@ -331,7 +331,10 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <CheckBox x:Name="AmendCheckBox" Content="Amend last commit" Foreground="#8B96A8" FontSize="11" VerticalAlignment="Center" Checked="AmendCheckBox_Changed" Unchecked="AmendCheckBox_Changed"/>
-                                        <Button x:Name="UndoButton" Content="Undo last commit" Click="UndoLastCommit_Click" Style="{StaticResource LinkButton}" Foreground="#E3B341" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <Button x:Name="RecentButton" Content="Recent" Click="Recent_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" Margin="0,0,6,0"/>
+                                            <Button x:Name="UndoButton" Content="Undo last commit" Click="UndoLastCommit_Click" Style="{StaticResource LinkButton}" Foreground="#E3B341"/>
+                                        </StackPanel>
                                     </DockPanel>
                                     <Grid Margin="0,6,0,0">
                                         <TextBox x:Name="CommitMessageBox" AcceptsReturn="True" TextWrapping="Wrap" Height="44"

@@ -190,23 +190,33 @@ Deferred: 50k-commit benchmark; WebP image preview (not decodable by WPF nativel
 
 ---
 
-## Phase 6 — Quality, Packaging & Polish
+## Phase 6 — Quality, Packaging & Polish — complete (light theme + 50k benchmark deferred)
 
 **Goal:** Ship-ready desktop app.
 
 Scope:
 
-- [ ] Integration test project for `GitService` (scratch repos: init, branches, merge, stage/unstage, commit, diff, clone/fetch/push to a local bare remote).
-- [ ] Settings screen: theme (dark default; light optional), default clone folder, commit message history, confirmations.
-- [ ] File watching: auto-refresh active tab when the working tree changes (debounced).
-- [ ] Settings/persistence moved to a single JSON file under `%AppData%\BranchFox`.
-- [ ] Crash/error logging to a local log file (no telemetry).
-- [ ] App icon polish, installer (MSIX or Inno Setup), portable build, versioning.
-- [ ] Docs: README with features, screenshots, shortcuts, and build instructions.
+- [x] Integration test project `tests/BranchFox.Tests` (console runner, no external test framework): staging/commit/diff, branches, merge conflict → merge commit, clone/push/fetch vs bare remote, hunk+line staging, diff parser split/hide-whitespace, Bitbucket parse/error mapping, tags/stashes, headless XAML instantiation. Run with `dotnet run --project tests\BranchFox.Tests\BranchFox.Tests.csproj` (9 tests).
+- [x] Settings screen (`SettingsDialog`, toolbar "Settings" + palette "Settings…"): confirm destructive actions (discard, delete branch, undo, drop stash, abort), refresh active revision on window focus, file-watcher auto-refresh toggle, default clone folder, clear recent commit messages, version label. Theme remains dark; light theme deferred.
+- [x] Recent commit messages: stored in settings (max 12, deduped); "Recent" link in the commit box opens a menu to reuse a message.
+- [x] File watching: `FileSystemWatcher` per repo view, debounced 700 ms, only refreshes visible/non-busy views; ignores `.git` noise except `refs/`, `index`, `HEAD`, and in-progress operation heads; starts/stops via settings.
+- [x] Settings/persistence unified in `%AppData%\BranchFox\settings.json` (open tabs + active tab, clone parent, Bitbucket workspace, confirmations, refresh-on-focus, watcher, recent commit messages). Legacy `tabs.txt` / `clone-parent.txt` / `bitbucket.json` are migrated automatically; Bitbucket token stays in Windows Credential Manager.
+- [x] Logging: `Services/Log.cs` writes to `%AppData%\BranchFox\logs\branchfox.log` with 2 MB rotation; app start, repository open failures, UI errors, and unhandled UI/domain exceptions are logged and shown to the user. No telemetry.
+- [x] Versioning 0.2.0 (`Version`, `AssemblyTitle`, `Product`), release build script `scripts/build-release.ps1` (self-contained single-file win-x64 exe + zip; verified: `dist\BranchFox-v0.2.0-win-x64.zip`, 55.9 MB), Inno Setup script `installer/BranchFox.iss` (compiling the installer requires Inno Setup, not installed on the build machine).
+- [x] README with features, requirements, download/build/run, shortcuts, Bitbucket setup, data locations, architecture map, tests, and roadmap link.
+- [ ] Light theme (deferred; UI is dark-first) and 50k-commit benchmark (deferred from Phase 5).
+
+Technical notes:
+
+- Tests project is excluded from the app project's default compile globs (`Compile Remove="tests\**"` etc.).
+- Destructive-action confirmations route through `RepoView.ConfirmAction`, which respects `SettingsStore.Current.ConfirmDestructiveActions`. Merge/rebase/cherry-pick/revert confirmations remain always-on.
+- `SettingsStore` is a static JSON store with legacy migration; `AppPaths` now delegates clone-folder persistence to it; `BitbucketConfigStore` stores only the workspace there.
 
 Done when:
 
 - Tests pass on CI, an installer is produced, and a fresh machine/user can install, open a repo, and complete a full commit/push flow.
+
+Status: tests pass (9/9), portable release artifact produced; installer script ready but needs Inno Setup installed to compile; CI, light theme, and 50k benchmark remain for a later pass.
 
 ---
 
@@ -231,7 +241,7 @@ Done when:
 | 3 | Discard, amend, undo, stash, tags, commit details | Complete |
 | 4 | Branch delete/rename, merge, rebase, cherry-pick, conflicts | Complete |
 | 5 | Search, blame, hunk/line staging, side-by-side, shortcuts | Complete (perf benchmark deferred) |
-| 6 | Tests, settings, file watching, logging, installer | Next |
+| 6 | Tests, settings, file watching, logging, installer | Complete (light theme deferred) |
 | 7 | Extra providers, PRs, worktrees, interactive rebase | Ideas |
 
-**Immediate next step:** Phase 6 — automated tests, settings (theme/clone folder/confirmations/refresh-on-focus), file watching auto-refresh, logging, unified settings file, installer/packaging, README, and the deferred performance benchmark.
+**Immediate next step:** Phase 7 ideas — GitHub/GitLab providers, pull request review (Bitbucket/GitHub/GitLab), worktrees/submodules/LFS/signing, interactive rebase UI, multi-window/drag-reorder tabs, plus the deferred light theme, built-in conflict resolver, installer compile, and 50k-commit benchmark.

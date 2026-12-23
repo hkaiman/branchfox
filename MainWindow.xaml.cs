@@ -2,6 +2,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using BranchFox.Services;
 using Microsoft.Win32;
 
 namespace BranchFox;
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
 {
     private readonly List<RepoTab> _tabs = new();
     private List<PaletteCommand> _paletteCommands = new();
+    private bool _wasActivated;
 
     private sealed class PaletteCommand
     {
@@ -37,6 +39,13 @@ public partial class MainWindow : Window
         TabsList.ItemsSource = _tabs;
         Closed += (_, _) => CloseAllTabs();
         Loaded += (_, _) => RestoreTabs();
+        Activated += (_, _) =>
+        {
+            if (_wasActivated && SettingsStore.Current.RefreshOnFocus && ActiveView() is { } view)
+                view.Refresh();
+            _wasActivated = true;
+        };
+        Log.Info("BranchFox started");
     }
 
     private void RestoreTabs()
@@ -57,19 +66,13 @@ public partial class MainWindow : Window
 
         var saved = new List<string>();
         string? activePath = null;
+        var settings = SettingsStore.Current;
         try
         {
-            if (File.Exists(AppPaths.TabsFile))
+            if (settings.OpenTabs.Count > 0)
             {
-                var lines = File.ReadAllLines(AppPaths.TabsFile)
-                    .Select(l => l.Trim())
-                    .Where(l => l.Length > 0)
-                    .ToList();
-                if (lines.Count > 0)
-                {
-                    activePath = lines[0];
-                    saved.AddRange(lines);
-                }
+                activePath = settings.ActiveTab;
+                saved.AddRange(settings.OpenTabs);
             }
             else if (File.Exists(AppPaths.LegacyLastRepoFile))
             {
@@ -149,6 +152,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             view.Dispose();
+            Log.Error("Open repository failed", ex);
             MessageBox.Show(this, ex.Message, "BranchFox", MessageBoxButton.OK, MessageBoxImage.Warning);
             return null;
         }
@@ -240,6 +244,7 @@ public partial class MainWindow : Window
             new() { Title = "Open Repository…", Run = () => OpenRepo_Click(this, new RoutedEventArgs()) },
             new() { Title = "Clone Repository…", Run = () => Clone_Click(this, new RoutedEventArgs()) },
             new() { Title = "Open from Bitbucket…", Run = () => Bitbucket_Click(this, new RoutedEventArgs()) },
+            new() { Title = "Settings…", Run = () => Settings_Click(this, new RoutedEventArgs()) },
             new() { Title = "Refresh", Shortcut = "Ctrl+R", Run = () => Refresh_Click(this, new RoutedEventArgs()) },
         };
 
@@ -389,17 +394,23 @@ public partial class MainWindow : Window
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.SettingsDir);
-            var lines = new List<string>();
-            if (TabsList.SelectedItem is RepoTab active)
-                lines.Add(active.Path);
-            lines.AddRange(_tabs
-                .Where(t => !ReferenceEquals(t, TabsList.SelectedItem))
-                .Select(t => t.Path));
-            File.WriteAllLines(AppPaths.TabsFile, lines);
+            var settings = SettingsStore.Current;
+            settings.OpenTabs = _tabs.Select(t => t.Path).ToList();
+            settings.ActiveTab = (TabsList.SelectedItem as RepoTab)?.Path;
+            SettingsStore.Save();
         }
         catch
         {
         }
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SettingsDialog { Owner = this };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        foreach (var tab in _tabs)
+            tab.View.ApplySettings();
     }
 }
