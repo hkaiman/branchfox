@@ -196,6 +196,7 @@ public partial class RepoView : UserControl
 
     public void CommandShowWorktrees() => Worktrees_Click(this, new RoutedEventArgs());
     public void CommandShowSubmodules() => Submodules_Click(this, new RoutedEventArgs());
+    public void CommandShowPullRequests() => PullRequests_Click(this, new RoutedEventArgs());
     public void CommandToggleSplit() => SplitViewCheck.IsChecked = !(SplitViewCheck.IsChecked == true);
     public void CommandToggleWhitespace() => HideWhitespaceCheck.IsChecked = !(HideWhitespaceCheck.IsChecked == true);
     public void CommandClearFilter() => FilterBox.Clear();
@@ -1381,6 +1382,9 @@ public partial class RepoView : UserControl
             PlacementTarget = ToolsButton,
             Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
+        var pullRequests = new MenuItem { Header = "Pull Requests…" };
+        pullRequests.Click += (_, _) => PullRequests_Click(this, new RoutedEventArgs());
+        menu.Items.Add(pullRequests);
         var worktrees = new MenuItem { Header = "Worktrees…" };
         worktrees.Click += (_, _) => Worktrees_Click(this, new RoutedEventArgs());
         menu.Items.Add(worktrees);
@@ -1388,6 +1392,37 @@ public partial class RepoView : UserControl
         submodules.Click += (_, _) => Submodules_Click(this, new RoutedEventArgs());
         menu.Items.Add(submodules);
         menu.IsOpen = true;
+    }
+
+    private void PullRequests_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy)
+            return;
+
+        var owner = OwnerWindow;
+        if (owner == null)
+            return;
+
+        RemoteHostInfo? host;
+        try
+        {
+            host = _git.GetRemoteHostInfo();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+            return;
+        }
+
+        if (host == null)
+        {
+            ShowError(new InvalidOperationException("The origin remote is not a GitHub, GitLab or Bitbucket Cloud repository."));
+            return;
+        }
+
+        var token = HostingConfigStore.TokenFor(host.Provider);
+        var dialog = new PullRequestsDialog(host, token) { Owner = owner };
+        dialog.ShowDialog();
     }
 
     private void Submodules_Click(object sender, RoutedEventArgs e)

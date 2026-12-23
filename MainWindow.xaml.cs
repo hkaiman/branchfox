@@ -349,6 +349,7 @@ public partial class MainWindow : Window
                 new PaletteCommand { Category = "Git", Title = "Add Tag…", Run = () => view.CommandAddTag() },
                 new PaletteCommand { Category = "Git", Title = "Worktrees…", Run = () => view.CommandShowWorktrees() },
                 new PaletteCommand { Category = "Git", Title = "Submodules…", Run = () => view.CommandShowSubmodules() },
+                new PaletteCommand { Category = "Git", Title = "Pull Requests…", Run = () => view.CommandShowPullRequests() },
                 new PaletteCommand { Category = "View", Title = "Search Commits", Shortcut = "Ctrl+F", Run = () => view.CommandFocusFilter() },
                 new PaletteCommand { Category = "View", Title = "Write Commit Message", Shortcut = "Ctrl+Enter", Run = () => view.CommandFocusCommitMessage() },
                 new PaletteCommand { Category = "View", Title = "Clear Commit Filter", Run = () => view.CommandClearFilter() },

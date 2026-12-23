@@ -199,6 +199,36 @@ public sealed class SubmoduleInfo
     public string Url { get; init; } = "";
 }
 
+public sealed class RemoteHostInfo
+{
+    public string Provider { get; init; } = "";
+    public string Host { get; init; } = "";
+    public string Owner { get; init; } = "";
+    public string Repo { get; init; } = "";
+    public string FullName => $"{Owner}/{Repo}";
+    public string ProviderName => Provider switch
+    {
+        "github" => "GitHub",
+        "gitlab" => "GitLab",
+        _ => "Bitbucket Cloud",
+    };
+}
+
+public sealed class PullRequestInfo
+{
+    public string Provider { get; init; } = "";
+    public string Number { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Author { get; init; } = "";
+    public string SourceBranch { get; init; } = "";
+    public string TargetBranch { get; init; } = "";
+    public DateTimeOffset UpdatedOn { get; init; }
+    public string WebUrl { get; init; } = "";
+    public bool IsDraft { get; init; }
+    public string UpdatedText => UpdatedOn == DateTimeOffset.MinValue ? "" : UpdatedOn.ToLocalTime().ToString("d MMM yyyy");
+    public string Subtitle => $"{Number} · {Author} · {SourceBranch} → {TargetBranch}";
+}
+
 public sealed class StashInfo
 {
     public string Ref { get; init; } = "";

@@ -26,6 +26,7 @@ internal static class Program
             ("Interactive rebase: reorder, fixup, drop", InteractiveRebaseFlow),
             ("Interactive rebase: reword commit message", InteractiveRebaseRewordFlow),
             ("Submodules: add, list, deinit, update", SubmodulesFlow),
+            ("Pull requests: host detection + parsing", PullRequestFlow),
             ("Headless XAML: views and dialogs instantiate", HeadlessXamlFlow),
         };
 
@@ -475,6 +476,43 @@ internal static class Program
         Assert(modules.Count == 1 && modules[0].StatusCode == " ", "submodule should be initialized again after update");
     }
 
+    private static void PullRequestFlow()
+    {
+        var gh = PullRequestService.ParseRemoteHost("https://github.com/octo/demo.git");
+        Assert(gh != null && gh.Provider == "github" && gh.Owner == "octo" && gh.Repo == "demo" && gh.FullName == "octo/demo", "github https parse");
+        var ghSsh = PullRequestService.ParseRemoteHost("git@github.com:octo/demo.git");
+        Assert(ghSsh?.Provider == "github" && ghSsh.Owner == "octo" && ghSsh.Repo == "demo", "github ssh parse");
+        var gl = PullRequestService.ParseRemoteHost("https://gitlab.com/group/sub/demo.git");
+        Assert(gl != null && gl.Provider == "gitlab" && gl.Owner == "group/sub" && gl.Repo == "demo", "gitlab nested group parse");
+        var bb = PullRequestService.ParseRemoteHost("git@bitbucket.org:team/proj.git");
+        Assert(bb?.Provider == "bitbucket" && bb.Owner == "team" && bb.Repo == "proj", "bitbucket ssh parse");
+        Assert(PullRequestService.ParseRemoteHost("https://example.com/a/b.git") == null, "unknown host returns null");
+        Assert(PullRequestService.ParseRemoteHost("C:\\local\\repo") == null, "local path returns null");
+
+        var ghJson = """{"number":42,"title":"Fix UI","user":{"login":"alice"},"head":{"ref":"feature"},"base":{"ref":"main"},"updated_at":"2026-12-20T10:00:00Z","html_url":"https://github.com/octo/demo/pull/42","draft":true}""";
+        using (var doc = JsonDocument.Parse(ghJson))
+        {
+            var pr = PullRequestService.ParseGitHub(doc.RootElement);
+            Assert(pr.Number == "#42" && pr.Title == "Fix UI" && pr.Author == "alice" && pr.SourceBranch == "feature" && pr.TargetBranch == "main" && pr.IsDraft && pr.WebUrl.Contains("/pull/42"), "github pr parse");
+        }
+
+        var glJson = """{"iid":7,"title":"Add API","author":{"name":"Bob"},"source_branch":"feat","target_branch":"main","updated_at":"2026-12-20T10:00:00Z","web_url":"https://gitlab.com/g/p/-/merge_requests/7","draft":false}""";
+        using (var doc = JsonDocument.Parse(glJson))
+        {
+            var mr = PullRequestService.ParseGitLab(doc.RootElement);
+            Assert(mr.Number == "!7" && mr.Author == "Bob" && mr.SourceBranch == "feat" && mr.TargetBranch == "main", "gitlab mr parse");
+        }
+
+        var bbJson = """{"id":9,"title":"Patch","author":{"user":{"display_name":"Carol"}},"source":{"branch":{"name":"src"}},"destination":{"branch":{"name":"dst"}},"updated_on":"2026-12-20T10:00:00Z","links":{"html":{"href":"https://bitbucket.org/t/p/pull-requests/9"}},"draft":true}""";
+        using (var doc = JsonDocument.Parse(bbJson))
+        {
+            var pr = PullRequestService.ParseBitbucket(doc.RootElement);
+            Assert(pr.Number == "#9" && pr.Author == "Carol" && pr.SourceBranch == "src" && pr.TargetBranch == "dst" && pr.IsDraft && pr.WebUrl.Contains("pull-requests/9"), "bitbucket pr parse");
+        }
+
+        Assert(PullRequestService.MapError("GitHub", System.Net.HttpStatusCode.Unauthorized).Contains("authentication", StringComparison.OrdinalIgnoreCase), "pr 401 mapping");
+    }
+
     private static void HeadlessXamlFlow()
     {
         var app = new App();
@@ -487,6 +525,7 @@ internal static class Program
         _ = new CloneDialog("C:\\temp");
         _ = new WorktreesDialog("C:\\temp", new GitService());
         _ = new SubmodulesDialog("C:\\temp", new GitService());
+        _ = new PullRequestsDialog(new BranchFox.Models.RemoteHostInfo { Provider = "github", Host = "github.com", Owner = "octo", Repo = "demo" }, "");
         _ = new ConflictResolverDialog(new BranchFox.Models.ConflictVersions { Path = "a.txt", Ours = "ours\n", Theirs = "theirs\n" });
         _ = new InteractiveRebaseDialog("abc1234", new List<BranchFox.Models.RebaseCommitInfo>
         {

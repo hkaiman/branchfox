@@ -909,6 +909,13 @@ public sealed class GitService : IDisposable
         RefreshRepository();
     }
 
+    public RemoteHostInfo? GetRemoteHostInfo()
+    {
+        var repo = RequireRepo();
+        var remote = repo.Network.Remotes["origin"] ?? repo.Network.Remotes.FirstOrDefault();
+        return remote == null ? null : PullRequestService.ParseRemoteHost(remote.Url);
+    }
+
     public List<SubmoduleInfo> GetSubmodules()
     {
         RequireRepo();

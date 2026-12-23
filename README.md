@@ -16,6 +16,7 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
 - **Commit workflow** — commit (Ctrl+Enter), amend last commit, undo last local commit (soft reset, disabled when pushed), commit message history.
 - **Remotes & sync** — clone, add/edit remote, fetch, pull (`--ff-only`), push (sets upstream on first push), remote-tracking branches, ahead/behind indicator, cancelable operations.
 - **Git hosting providers** — Bitbucket Cloud, GitHub and GitLab: connect with an API/personal access token (stored in Windows Credential Manager), browse/filter repositories, clone, or add as a remote.
+- **Pull requests** — Tools → Pull Requests… (or palette): lists open PRs/MRs for the current origin repo on GitHub, GitLab or Bitbucket Cloud (number, title, author, source → target, updated, draft badge), Refresh, Open in Browser. GitHub/GitLab work without a token for public repos; Bitbucket needs a connected token.
 - **Branching** — create, checkout, rename, delete (merged warning), merge, rebase, cherry-pick, revert, set/clear upstream, conflict workflow with an in-progress operation banner (Continue / Abort) and a built-in conflict resolver (ours/theirs/both/editable result, stages the file), interactive rebase from a commit (pick / reword / squash / fixup / drop / reorder), worktree manager (add/list/remove/open in a tab).
 - **Everyday tools** — stash (all, selected file, view diff, apply, pop, drop), tags (create, delete, jump to commit), discard changes (file or all), file history, blame, submodule manager (Tools → Submodules: status per submodule, URL, init/update selected or all recursively).
 - **Workflow** — command palette (Ctrl+K), keyboard shortcuts, file-watcher auto-refresh (debounced), refresh on focus (optional), auto-open last tabs, recent commit messages.
@@ -88,6 +89,7 @@ RemoteDialog          add/edit remote, Browse hosting
 HostingDialog         Bitbucket / GitHub / GitLab connect + repo picker (clone or pick for remote)
 WorktreesDialog       list, add, remove and open worktrees
 SubmodulesDialog      submodule status, URL, init/update selected or all
+PullRequestsDialog    open PRs/MRs for the origin repo (GitHub/GitLab/Bitbucket)
 ConflictResolverDialog  ours/theirs/both + editable result, writes and stages the file
 InteractiveRebaseDialog pick/squash/fixup/drop/reorder plan editor
 FileHistoryDialog     per-file history + diffs

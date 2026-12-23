@@ -20,7 +20,7 @@ public partial class SettingsDialog : Window
         UpdateRecentState();
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionText.Text = $"BranchFox {version?.ToString(3) ?? "0.8.0"}";
+        VersionText.Text = $"BranchFox {version?.ToString(3) ?? "0.9.0"}";
     }
 
     private void UpdateRecentState()
