@@ -24,19 +24,19 @@
             <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
-                        <DockPanel Height="36" Margin="12,0,8,0">
+                        <DockPanel Height="44" Margin="12,0,8,0">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                                <TextBlock Text="&#xE839;" Style="{StaticResource Glyph}" Foreground="#8B96A8"/>
-                                <TextBlock Text="Branches" Style="{StaticResource Label}"/>
+                                <TextBlock Text="&#xE839;" Style="{StaticResource Glyph}" FontSize="13" Foreground="#8B96A8"/>
+                                <TextBlock Text="Branches" Style="{StaticResource Label}" FontSize="13"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button x:Name="ToolsButton" Content="Tools ▾" Click="Tools_Click" Style="{StaticResource LinkButton}" Margin="0,0,6,0" ToolTip="Worktrees, submodules…"/>
-                                <Button Content="+ New" Click="NewBranch_Click" Style="{StaticResource LinkButton}" ToolTip="Create a branch at HEAD"/>
+                                <Button x:Name="ToolsButton" Content="Tools ▾" Click="Tools_Click" Style="{StaticResource LinkButton}" Margin="0,0,8,0" FontSize="12" ToolTip="Pull requests, worktrees, submodules…"/>
+                                <Button Content="+ New" Click="NewBranch_Click" Style="{StaticResource LinkButton}" FontSize="12" ToolTip="Create a branch at HEAD"/>
                             </StackPanel>
                         </DockPanel>
-                        <Grid Margin="10,0,10,6">
-                            <TextBox x:Name="BranchFilterBox" Style="{StaticResource InputBox}" Height="22" Padding="6,1" FontSize="11" TextChanged="BranchFilter_TextChanged"/>
-                            <TextBlock Text="Filter branches" Foreground="#5B6779" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <Grid Margin="10,0,10,8">
+                            <TextBox x:Name="BranchFilterBox" Style="{StaticResource InputBox}" Height="28" Padding="8,3" FontSize="12" TextChanged="BranchFilter_TextChanged"/>
+                            <TextBlock Text="Filter branches" Foreground="#5B6779" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -55,7 +55,7 @@
                     <!-- Remotes -->
                     <StackPanel DockPanel.Dock="Bottom">
                         <Border Height="1" Background="{StaticResource Line}" Margin="0,2,0,0"/>
-                        <DockPanel Height="28" Margin="12,2,8,0">
+                        <DockPanel Height="32" Margin="12,2,8,0">
                             <Button x:Name="RemotesToggle" Content="▾" Click="RemotesToggle_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" DockPanel.Dock="Left" Padding="0,0,5,0" ToolTip="Collapse / expand remotes"/>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE774;" Style="{StaticResource Glyph}" FontSize="11" Foreground="#8B96A8"/>
@@ -96,7 +96,7 @@
                     <!-- Tags -->
                     <StackPanel DockPanel.Dock="Bottom">
                         <Border Height="1" Background="{StaticResource Line}" Margin="0,2,0,0"/>
-                        <DockPanel Height="28" Margin="12,2,8,0">
+                        <DockPanel Height="32" Margin="12,2,8,0">
                             <Button x:Name="TagsToggle" Content="▾" Click="TagsToggle_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" DockPanel.Dock="Left" Padding="0,0,5,0" ToolTip="Collapse / expand tags"/>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE8EC;" Style="{StaticResource Glyph}" FontSize="11" Foreground="#8B96A8"/>
@@ -127,7 +127,7 @@
                     <!-- Stashes -->
                     <StackPanel DockPanel.Dock="Bottom">
                         <Border Height="1" Background="{StaticResource Line}" Margin="0,2,0,0"/>
-                        <DockPanel Height="28" Margin="12,2,8,0">
+                        <DockPanel Height="32" Margin="12,2,8,0">
                             <Button x:Name="StashesToggle" Content="▾" Click="StashesToggle_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" DockPanel.Dock="Left" Padding="0,0,5,0" ToolTip="Collapse / expand stashes"/>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE7B8;" Style="{StaticResource Glyph}" FontSize="11" Foreground="#8B96A8"/>
@@ -211,7 +211,7 @@
                 <Border Grid.Row="0" Background="{StaticResource Surface}">
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="36"/>
+                            <RowDefinition Height="44"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
@@ -224,31 +224,31 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="&#xE81C;" Style="{StaticResource Glyph}" Foreground="#8B96A8"/>
-                                    <TextBlock Text="History" Style="{StaticResource Label}"/>
-                                    <TextBlock x:Name="HistoryHeader" Text="(0)" Style="{StaticResource Label}" Margin="6,0,0,0" FontWeight="Normal" Foreground="{StaticResource TextMuted}"/>
-                                    <Button x:Name="FetchButton" Click="Fetch_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="14,0,0,0" ToolTip="Fetch from remotes">
+                                    <TextBlock Text="&#xE81C;" Style="{StaticResource Glyph}" FontSize="13" Foreground="#8B96A8"/>
+                                    <TextBlock Text="History" Style="{StaticResource Label}" FontSize="13"/>
+                                    <TextBlock x:Name="HistoryHeader" Text="(0)" Style="{StaticResource Label}" FontSize="12.5" Margin="6,0,0,0" FontWeight="Normal" Foreground="{StaticResource TextMuted}"/>
+                                    <Button x:Name="FetchButton" Click="Fetch_Click" Style="{StaticResource GhostButton}" Padding="10,4" FontSize="12" Margin="14,0,0,0" ToolTip="Fetch from remotes">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE895;" Style="{StaticResource Glyph}" FontSize="11"/>
+                                            <TextBlock Text="&#xE895;" Style="{StaticResource Glyph}" FontSize="13"/>
                                             <TextBlock Text="Fetch"/>
                                         </StackPanel>
                                     </Button>
-                                    <Button x:Name="PullButton" Click="Pull_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="4,0,0,0" ToolTip="Pull (fast-forward only)">
+                                    <Button x:Name="PullButton" Click="Pull_Click" Style="{StaticResource GhostButton}" Padding="10,4" FontSize="12" Margin="5,0,0,0" ToolTip="Pull (fast-forward only)">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE896;" Style="{StaticResource Glyph}" FontSize="11"/>
+                                            <TextBlock Text="&#xE896;" Style="{StaticResource Glyph}" FontSize="13"/>
                                             <TextBlock Text="Pull"/>
                                         </StackPanel>
                                     </Button>
-                                    <Button x:Name="PushButton" Click="Push_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="4,0,0,0" ToolTip="Push current branch">
+                                    <Button x:Name="PushButton" Click="Push_Click" Style="{StaticResource GhostButton}" Padding="10,4" FontSize="12" Margin="5,0,0,0" ToolTip="Push current branch">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE898;" Style="{StaticResource Glyph}" FontSize="11"/>
+                                            <TextBlock Text="&#xE898;" Style="{StaticResource Glyph}" FontSize="13"/>
                                             <TextBlock Text="Push"/>
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
                                 <Grid Grid.Column="1" VerticalAlignment="Center" Margin="16,0,12,0">
-                                    <TextBox x:Name="FilterBox" Style="{StaticResource InputBox}" Height="24" Padding="7,2" FontSize="11.5" TextChanged="CommitFilter_TextChanged"/>
-                                    <TextBlock Text="Filter commits — message, author, SHA, or path:&lt;dir&gt;" Foreground="#5B6779" FontSize="11.5" Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                    <TextBox x:Name="FilterBox" Style="{StaticResource InputBox}" Height="28" Padding="9,3" FontSize="12" TextChanged="CommitFilter_TextChanged"/>
+                                    <TextBlock Text="Filter commits — message, author, SHA, or path:&lt;dir&gt;" Foreground="#5B6779" FontSize="12" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -262,8 +262,8 @@
                                     </TextBlock>
                                 </Grid>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock x:Name="RepoSummaryText" Text="" Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="SyncStatusText" Text="" Foreground="#8B96A8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Commits ahead / behind upstream"/>
+                                    <TextBlock x:Name="RepoSummaryText" Text="" Foreground="{StaticResource TextMuted}" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="SyncStatusText" Text="" Foreground="#8B96A8" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Commits ahead / behind upstream"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
