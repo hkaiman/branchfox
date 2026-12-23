@@ -25,6 +25,7 @@ internal static class Program
             ("Worktrees: add, list, remove", WorktreesFlow),
             ("Interactive rebase: reorder, fixup, drop", InteractiveRebaseFlow),
             ("Interactive rebase: reword commit message", InteractiveRebaseRewordFlow),
+            ("Submodules: add, list, deinit, update", SubmodulesFlow),
             ("Headless XAML: views and dialogs instantiate", HeadlessXamlFlow),
         };
 
@@ -441,6 +442,39 @@ internal static class Program
         Assert(details.FullMessage.Contains("B reworded") && details.FullMessage.Contains("body line"), "reworded body should be stored");
     }
 
+    private static void SubmodulesFlow()
+    {
+        var child = NewScratchRepo("subchild");
+        File.WriteAllText(Path.Combine(child, "lib.txt"), "lib\n");
+        Git(child, "add", ".");
+        Git(child, "commit", "-m", "child base");
+
+        var root = NewScratchRepo("parent");
+        using var g = new GitService();
+        g.Open(root);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "a\n");
+        g.Stage("a.txt");
+        g.Commit("base");
+        Git(root, "config", "protocol.file.allow", "always");
+        Git(root, "-c", "protocol.file.allow=always", "submodule", "add", child.Replace('\\', '/'), "libs/child");
+        Git(root, "commit", "-m", "add submodule");
+        g.RefreshRepository();
+
+        var modules = g.GetSubmodules();
+        Assert(modules.Count == 1, $"expected 1 submodule, got {modules.Count}");
+        Assert(modules[0].Path == "libs/child" && modules[0].StatusCode == " " && modules[0].StatusText == "In sync", "submodule should be in sync");
+        Assert(modules[0].Url.Length > 0, "submodule URL should be parsed from .gitmodules");
+
+        Git(root, "submodule", "deinit", "-f", "--", "libs/child");
+        g.RefreshRepository();
+        modules = g.GetSubmodules();
+        Assert(modules.Count == 1 && modules[0].StatusCode == "-" && modules[0].StatusText == "Not initialized", "submodule should be uninitialized after deinit");
+
+        g.UpdateSubmodule("libs/child");
+        modules = g.GetSubmodules();
+        Assert(modules.Count == 1 && modules[0].StatusCode == " ", "submodule should be initialized again after update");
+    }
+
     private static void HeadlessXamlFlow()
     {
         var app = new App();
@@ -452,6 +486,7 @@ internal static class Program
         _ = new BlameDialog("a.txt", new List<BranchFox.Models.BlameLine>());
         _ = new CloneDialog("C:\\temp");
         _ = new WorktreesDialog("C:\\temp", new GitService());
+        _ = new SubmodulesDialog("C:\\temp", new GitService());
         _ = new ConflictResolverDialog(new BranchFox.Models.ConflictVersions { Path = "a.txt", Ours = "ours\n", Theirs = "theirs\n" });
         _ = new InteractiveRebaseDialog("abc1234", new List<BranchFox.Models.RebaseCommitInfo>
         {

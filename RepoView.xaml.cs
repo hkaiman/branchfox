@@ -195,6 +195,7 @@ public partial class RepoView : UserControl
     }
 
     public void CommandShowWorktrees() => Worktrees_Click(this, new RoutedEventArgs());
+    public void CommandShowSubmodules() => Submodules_Click(this, new RoutedEventArgs());
     public void CommandToggleSplit() => SplitViewCheck.IsChecked = !(SplitViewCheck.IsChecked == true);
     public void CommandToggleWhitespace() => HideWhitespaceCheck.IsChecked = !(HideWhitespaceCheck.IsChecked == true);
     public void CommandClearFilter() => FilterBox.Clear();
@@ -1371,6 +1372,37 @@ public partial class RepoView : UserControl
         {
             ShowError(ex);
         }
+    }
+
+    private void Tools_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu
+        {
+            PlacementTarget = ToolsButton,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
+        var worktrees = new MenuItem { Header = "Worktrees…" };
+        worktrees.Click += (_, _) => Worktrees_Click(this, new RoutedEventArgs());
+        menu.Items.Add(worktrees);
+        var submodules = new MenuItem { Header = "Submodules…" };
+        submodules.Click += (_, _) => Submodules_Click(this, new RoutedEventArgs());
+        menu.Items.Add(submodules);
+        menu.IsOpen = true;
+    }
+
+    private void Submodules_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy)
+            return;
+
+        var owner = OwnerWindow;
+        if (owner == null)
+            return;
+
+        var dialog = new SubmodulesDialog(RepoPath, _git) { Owner = owner };
+        dialog.ShowDialog();
+        if (dialog.Changed)
+            ReloadAll();
     }
 
     private void Worktrees_Click(object sender, RoutedEventArgs e)

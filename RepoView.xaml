@@ -27,7 +27,7 @@
                         <DockPanel Height="36" Margin="12,0,8,0">
                             <TextBlock Text="Branches" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button Content="Worktrees" Click="Worktrees_Click" Style="{StaticResource LinkButton}" Margin="0,0,6,0" ToolTip="Manage worktrees (add, remove, open in a tab)"/>
+                                <Button x:Name="ToolsButton" Content="Tools ▾" Click="Tools_Click" Style="{StaticResource LinkButton}" Margin="0,0,6,0" ToolTip="Worktrees, submodules…"/>
                                 <Button Content="+ New" Click="NewBranch_Click" Style="{StaticResource LinkButton}" ToolTip="Create a branch at HEAD"/>
                             </StackPanel>
                         </DockPanel>

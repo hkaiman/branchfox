@@ -189,6 +189,16 @@ public sealed class RebaseTodoItem
     public string? NewMessage { get; init; }
 }
 
+public sealed class SubmoduleInfo
+{
+    public string Path { get; init; } = "";
+    public string Sha { get; init; } = "";
+    public string ShortSha => Sha.Length >= 7 ? Sha[..7] : Sha;
+    public string StatusCode { get; init; } = " ";
+    public string StatusText { get; init; } = "In sync";
+    public string Url { get; init; } = "";
+}
+
 public sealed class StashInfo
 {
     public string Ref { get; init; } = "";

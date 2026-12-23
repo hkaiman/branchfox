@@ -267,10 +267,17 @@ Research round 2 against 2026 Git-client/diff UX (GitClear, hideGit UI spec, Git
 - [x] Selected diff lines get a left accent margin marker in addition to the brightened row highlight.
 - [x] Tests: 13/13 passing — merge-conflict versions + write-resolved, interactive rebase (reorder + fixup + drop → 2 commits, C dropped, B folded), reword message (summary + body kept), headless XAML for the new dialogs.
 
+## P2 slice — Submodules (v0.8.0)
+
+- [x] "Tools ▾" menu in the Branches header (Worktrees… / Submodules…) + palette commands "Worktrees…" and "Submodules…".
+- [x] `SubmodulesDialog`: lists submodules from `git submodule status --recursive` with per-row path, short SHA, URL parsed from `.gitmodules`, and status pill (In sync / Not initialized / Different commit / Conflict).
+- [x] "Init / Update selected" (`git submodule update --init -- <path>`) and "Update all" (`git submodule update --init --recursive`), refresh after update, double-click row to update; errors shown inline.
+- [x] `GitService.GetSubmodules` / `UpdateSubmodule`; test `SubmodulesFlow` (add → list in sync → deinit → not initialized → update → in sync); tests now 14/14.
+
 **Backlog from research (not yet implemented):**
 
 - P1 remaining: Light/Dark/System theme + focus rings + high contrast; sidebar section layout consolidation.
-- P2: PR review across hosts, submodules/LFS/GPG panels, operation history/undo-redo toasts, multi-window, Mica/Fluent title bar, AI commit messages, large-diff paging, collapsible unchanged context.
+- P2: PR review across hosts, Git LFS / GPG panels, operation history/undo-redo toasts, multi-window, Mica/Fluent title bar, AI commit messages, large-diff paging, collapsible unchanged context.
 
 ## Summary
 
@@ -286,6 +293,7 @@ Research round 2 against 2026 Git-client/diff UX (GitClear, hideGit UI spec, Git
 | 7 | GitHub/GitLab providers, worktrees | Partial (v0.3.0) |
 | UI P0 | Diff hunk bars, word diff, gutters, multi-line staging, discard hunk, sidebar/shortcut polish | Complete (v0.4.0) |
 | UI P1 | Drag/middle-click tabs + dirty dot, fuzzy palette, built-in conflict resolver, interactive rebase (pick/reword/squash/fixup/drop/reorder), line markers | Partial (v0.7.0) |
+| P2 slice | Submodule manager (status, init/update) | Complete (v0.8.0) |
 | 7+ | PR review, submodules/LFS/signing, interactive rebase, multi-window, light theme, conflict resolver | Deferred |
 
 **Current backlog (not scheduled):** PR review across hosts, submodules / Git LFS / GPG signing, interactive rebase UI, multi-window + drag-reorder tabs, built-in conflict resolver, light theme, 50k-commit benchmark, compiling the Inno Setup installer, AI-assisted commit messages.

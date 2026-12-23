@@ -909,6 +909,108 @@ public sealed class GitService : IDisposable
         RefreshRepository();
     }
 
+    public List<SubmoduleInfo> GetSubmodules()
+    {
+        RequireRepo();
+        var output = GitRunner.RunAsync(new[] { "submodule", "status", "--recursive" }, RepoPath).GetAwaiter().GetResult();
+        var urls = GetSubmoduleUrls();
+        var result = new List<SubmoduleInfo>();
+
+        foreach (var raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = raw.TrimEnd();
+            if (line.Length < 2)
+                continue;
+
+            var status = line[0];
+            var rest = line[1..];
+            var space = rest.IndexOf(' ');
+            if (space <= 0)
+                continue;
+
+            var sha = rest[..space];
+            var remainder = rest[(space + 1)..];
+            var parenthesis = remainder.IndexOf(" (", StringComparison.Ordinal);
+            var path = parenthesis >= 0 ? remainder[..parenthesis] : remainder;
+            path = path.Trim();
+            if (path.Length == 0)
+                continue;
+
+            var (statusText, code) = status switch
+            {
+                '-' => ("Not initialized", "-"),
+                '+' => ("Different commit", "+"),
+                'U' => ("Conflict", "U"),
+                _ => ("In sync", " "),
+            };
+            urls.TryGetValue(path, out var url);
+
+            result.Add(new SubmoduleInfo
+            {
+                Path = path,
+                Sha = sha,
+                StatusCode = code,
+                StatusText = statusText,
+                Url = url ?? "",
+            });
+        }
+
+        return result;
+    }
+
+    private Dictionary<string, string> GetSubmoduleUrls()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var output = GitRunner.RunAsync(new[] { "config", "-f", ".gitmodules", "--get-regexp", "^submodule\\..*\\.(path|url)$" }, RepoPath)
+                .GetAwaiter()
+                .GetResult();
+            var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var urls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var line = raw.Trim();
+                var firstSpace = line.IndexOf(' ');
+                if (firstSpace <= 0)
+                    continue;
+                var key = line[..firstSpace];
+                var value = line[(firstSpace + 1)..].Trim();
+
+                if (key.StartsWith("submodule.", StringComparison.OrdinalIgnoreCase) && key.EndsWith(".path", StringComparison.OrdinalIgnoreCase))
+                {
+                    var name = key["submodule.".Length..^".path".Length];
+                    paths[name] = value.TrimEnd('/');
+                }
+                else if (key.StartsWith("submodule.", StringComparison.OrdinalIgnoreCase) && key.EndsWith(".url", StringComparison.OrdinalIgnoreCase))
+                {
+                    var name = key["submodule.".Length..^".url".Length];
+                    urls[name] = value;
+                }
+            }
+
+            foreach (var pair in paths)
+            {
+                if (urls.TryGetValue(pair.Key, out var url))
+                    map[pair.Value] = url;
+            }
+        }
+        catch
+        {
+        }
+        return map;
+    }
+
+    public void UpdateSubmodule(string? path)
+    {
+        RequireRepo();
+        var args = path == null
+            ? new[] { "submodule", "update", "--init", "--recursive" }
+            : new[] { "submodule", "update", "--init", "--", path };
+        GitRunner.RunAsync(args, RepoPath).GetAwaiter().GetResult();
+        RefreshRepository();
+    }
+
     public List<WorktreeInfo> GetWorktrees()
     {
         RequireRepo();
