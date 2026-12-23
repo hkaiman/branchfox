@@ -306,6 +306,12 @@ Remaining backlog is explicitly deferred (not blocking settlement): light/system
 - [x] (v1.2.0) Left panel split into **Changes** and **Commit** pages (tabs + counts) — superseded by v1.3.0 SourceTree-style workspace pages.
 - [x] (v1.3.0) SourceTree-style **Workspace** navigation in the sidebar with two dedicated full pages: **History** (history list + filter + sync buttons left, commit details + diff right, full height) and **File Status** (Staged/Unstaged lists + diff above a full-width bottom commit bar with staged summary, Amend / Recent / Undo, message box and large Commit button); File Status nav shows the changed-file count; Ctrl+K "Write Commit Message" switches to File Status; palette commands "Open File Status Page" / "Open History Page".
 
+## Runtime upgrade — v1.5.0
+
+- [x] Retargeted app + tests from .NET 9 (out of support) to **.NET 10 LTS** (`net10.0-windows`), using locally installed SDK 10.0.405.
+- [x] Lite artifact now requires **.NET 10 Desktop Runtime (LTS)** instead of .NET 9; `scripts/build-release.ps1` auto-detects the per-user SDK (`%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe`).
+- [x] Tests 15/15 passing on .NET 10.
+
 ## Performance pass — v1.4.0
 
 - [x] **Inactive tab suspension**: switching tabs disposes the hidden tab's `Repository`, clears cached commits/changes/diff/image state and stops its watcher; activating re-opens the repo and reloads. Saved/CLI non-selected tabs start suspended (`LoadRepoSuspended`) and only load on activation.
@@ -334,6 +340,7 @@ Remaining backlog is explicitly deferred (not blocking settlement): light/system
 | Polish | GPG signing option, LFS pointer placeholder, settled docs | Complete (v1.0.0) |
 | UI polish | Sync buttons left + icons, operation toasts, SourceTree-style icons | Complete (v1.1.0) |
 | Performance | Inactive-tab suspension, ref-aware watcher, lite R2R build, benchmark script | Complete (v1.4.0) |
+| Runtime | Retarget to .NET 10 LTS (supported) | Complete (v1.5.0) |
 | 7+ | PR review, submodules/LFS/signing, interactive rebase, multi-window, light theme, conflict resolver | Deferred |
 
 **Current backlog (not scheduled):** PR review across hosts, submodules / Git LFS / GPG signing, interactive rebase UI, multi-window + drag-reorder tabs, built-in conflict resolver, light theme, 50k-commit benchmark, compiling the Inno Setup installer, AI-assisted commit messages.

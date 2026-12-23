@@ -11,6 +11,8 @@ Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     if (-not (Test-Path $Exe)) { throw "Executable not found: $Exe (run scripts\build-release.ps1 first)" }
     $exePath = (Resolve-Path $Exe).Path
+    $localDotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet'
+    if (-not $env:DOTNET_ROOT -and (Test-Path (Join-Path $localDotnet 'dotnet.exe'))) { $env:DOTNET_ROOT = $localDotnet }
 
     $benchRoot = Join-Path $env:TEMP 'opencode'
     New-Item -ItemType Directory -Force -Path $benchRoot | Out-Null

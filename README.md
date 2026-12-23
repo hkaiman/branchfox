@@ -27,7 +27,7 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
 
 - Windows 10/11 (x64)
 - [Git for Windows](https://git-scm.com/download/win) installed and on `PATH` (used for clone/fetch/pull/push, merge/rebase/cherry-pick/revert, stash, blame/file history, patch staging)
-- For running from source: .NET 9 SDK
+- For running from source: **.NET 10 SDK (LTS)** (SDK 10.0.405 used; installed in this workspace's machine per-user at `%LOCALAPPDATA%\Microsoft\dotnet` — `scripts/build-release.ps1` picks it up automatically; otherwise use that `dotnet.exe` or add it to PATH)
 
 ## Download / Run
 
@@ -36,13 +36,13 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
   .\scripts\build-release.ps1          # standalone + lite zips in dist\
   ```
   - `BranchFox-v<version>-win-x64.zip` — standalone self-contained single exe (~56 MB), no runtime needed.
-  - `BranchFox-v<version>-win-x64-lite.zip` — framework-dependent + ReadyToRun single exe (~1 MB); **requires the .NET 9 Desktop Runtime** (note .NET 9 is end-of-support; standalone is recommended until a .NET 10 LTS retarget).
-  - The running build flavor is shown in **Settings** ("BranchFox 1.4.1 · Lite (framework-dependent + ReadyToRun)" or "· Standalone (self-contained)") and in the startup log line.
+  - `BranchFox-v<version>-win-x64-lite.zip` — framework-dependent + ReadyToRun single exe (~1 MB); **requires the .NET 10 Desktop Runtime (LTS)**. On this machine the .NET 10 SDK is per-user at `%LOCALAPPDATA%\Microsoft\dotnet`, so either install the system-wide .NET 10 Desktop Runtime or launch the lite exe with `DOTNET_ROOT=%LOCALAPPDATA%\Microsoft\dotnet`.
+  - The running build flavor is shown in **Settings** ("BranchFox 1.5.0 · Lite (framework-dependent + ReadyToRun)" or "· Standalone (self-contained)") and in the startup log line.
 - Performance benchmark (synthetic repo via `git fast-import`):
   ```powershell
   .\scripts\benchmark.ps1 -Commits 20000 -Runs 2 -Exe dist\win-x64\BranchFox.exe
   ```
-  Measured on the dev machine (20k commits): standalone startup ~1.1 s, 241 MB working set / 141 MB private; lite startup ~0.7 s, 162 MB working set / 93 MB private (pre-watcher/suspend optimizations: ~0.9-1.1 s, 223-257 MB WS / 127-151 MB private).
+  Measured on the dev machine (20k commits): v1.4.1 (.NET 9) standalone startup 0.8–1.3 s, 235–254 MB working set / 136–149 MB private; lite startup 632–662 ms, 138 MB working set / 81 MB private. v1.5.0 (.NET 10 LTS) lite run: 891 ms startup, 130 MB working set / 74 MB private, 1.27 s CPU. SourceTree 3.4.30: 411 ms window, 272 MB working set / 235 MB private, 7.9 s CPU.
 - Optional installer (requires [Inno Setup](https://jrsoftware.org/isinfo.php)):
   ```powershell
   iscc .\installer\BranchFox.iss       # -> dist\BranchFox-Setup-<version>.exe
