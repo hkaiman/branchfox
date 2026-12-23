@@ -8,34 +8,49 @@ using BranchFox.Services;
 
 namespace BranchFox;
 
-public enum BitbucketDialogMode
+public enum HostingDialogMode
 {
     Clone,
     Pick,
 }
 
-public partial class BitbucketDialog : Window
+public partial class HostingDialog : Window
 {
-    private readonly BitbucketDialogMode _mode;
-    private List<BitbucketRepo> _allRepos = new();
+    private sealed class ProviderOption
+    {
+        public string Id { get; init; } = "";
+        public string Name { get; init; } = "";
+    }
+
+    private readonly HostingDialogMode _mode;
+    private readonly List<ProviderOption> _providers = new()
+    {
+        new ProviderOption { Id = "bitbucket", Name = "Bitbucket Cloud" },
+        new ProviderOption { Id = "github", Name = "GitHub" },
+        new ProviderOption { Id = "gitlab", Name = "GitLab" },
+    };
+    private string _provider = "bitbucket";
+    private List<HostingRepo> _allRepos = new();
     private CancellationTokenSource? _cts;
     private bool _loading;
     private bool _editing;
     private bool _closed;
+    private bool _suppressProviderChange;
 
     public string? ClonedPath { get; private set; }
-    public BitbucketRepo? SelectedRepo { get; private set; }
+    public HostingRepo? SelectedRepo { get; private set; }
 
-    public BitbucketDialog(BitbucketDialogMode mode)
+    public HostingDialog(HostingDialogMode mode)
     {
         InitializeComponent();
         WindowTheme.EnableDarkTitleBar(this);
         _mode = mode;
 
-        Title = mode == BitbucketDialogMode.Pick ? "Add Bitbucket Remote" : "Open from Bitbucket";
+        Title = mode == HostingDialogMode.Pick ? "Add Remote from Hosting" : "Open from Hosting";
         TitleText.Text = Title;
-        ActionButton.Content = mode == BitbucketDialogMode.Pick ? "Use Selected" : "Clone Selected…";
+        ActionButton.Content = mode == HostingDialogMode.Pick ? "Use Selected" : "Clone Selected…";
 
+        ProviderList.ItemsSource = _providers;
         Loaded += (_, _) => InitializeState();
         Closed += (_, _) =>
         {
@@ -46,27 +61,63 @@ public partial class BitbucketDialog : Window
 
     public static string? ShowForClone(Window owner)
     {
-        var dialog = new BitbucketDialog(BitbucketDialogMode.Clone) { Owner = owner };
+        var dialog = new HostingDialog(HostingDialogMode.Clone) { Owner = owner };
         return dialog.ShowDialog() == true ? dialog.ClonedPath : null;
     }
 
-    public static BitbucketRepo? ShowPicker(Window owner)
+    public static HostingRepo? ShowPicker(Window owner)
     {
-        var dialog = new BitbucketDialog(BitbucketDialogMode.Pick) { Owner = owner };
+        var dialog = new HostingDialog(HostingDialogMode.Pick) { Owner = owner };
         return dialog.ShowDialog() == true ? dialog.SelectedRepo : null;
     }
 
     private void InitializeState()
     {
-        var config = BitbucketConfigStore.GetConfig();
-        if (config.IsConfigured)
+        _provider = HostingConfigStore.SelectedProvider;
+        _suppressProviderChange = true;
+        ProviderList.SelectedItem = _providers.FirstOrDefault(p => p.Id == _provider);
+        _suppressProviderChange = false;
+        UpdateProviderUi();
+
+        if (HostingConfigStore.GetConfig(_provider).IsConfigured)
         {
             ShowMainPanel();
             _ = LoadReposAsync();
         }
         else
         {
-            WorkspaceBox.Text = config.Workspace;
+            ShowSetupPanel(editing: false);
+        }
+    }
+
+    private void UpdateProviderUi()
+    {
+        var isBitbucket = _provider == "bitbucket";
+        WorkspacePanel.Visibility = isBitbucket ? Visibility.Visible : Visibility.Collapsed;
+        TokenLabel.Text = isBitbucket ? "API token" : "Personal access token";
+        HintText.Text = HostingConfigStore.TokenHint(_provider);
+    }
+
+    private void ProviderList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressProviderChange || ProviderList.SelectedItem is not ProviderOption option)
+            return;
+        if (option.Id == _provider)
+            return;
+
+        _provider = option.Id;
+        HostingConfigStore.SetSelectedProvider(_provider);
+        UpdateProviderUi();
+        _allRepos = new List<HostingRepo>();
+        ReposList.ItemsSource = null;
+
+        if (HostingConfigStore.GetConfig(_provider).IsConfigured)
+        {
+            ShowMainPanel();
+            _ = LoadReposAsync();
+        }
+        else
+        {
             ShowSetupPanel(editing: false);
         }
     }
@@ -77,19 +128,18 @@ public partial class BitbucketDialog : Window
         MainPanel.Visibility = Visibility.Collapsed;
         SetupPanel.Visibility = Visibility.Visible;
         ConnectedActions.Visibility = Visibility.Collapsed;
-        SetupHeading.Text = editing ? "Edit Bitbucket connection" : "Connect Bitbucket Cloud";
-        TokenHint.Visibility = editing && BitbucketConfigStore.GetConfig().HasToken ? Visibility.Visible : Visibility.Collapsed;
+        ProviderList.IsEnabled = !editing;
+        UpdateProviderUi();
+
+        var config = HostingConfigStore.GetConfig(_provider);
+        TokenHint.Visibility = editing && config.HasToken ? Visibility.Visible : Visibility.Collapsed;
         SetupErrorText.Visibility = Visibility.Collapsed;
         TokenBox.Clear();
+        WorkspaceBox.Text = editing ? config.Workspace : HostingConfigStore.WorkspaceFor(_provider);
         if (editing)
-        {
-            WorkspaceBox.Text = BitbucketConfigStore.Workspace;
             TokenBox.Focus();
-        }
         else
-        {
             TokenBox.Focus();
-        }
         StatusText.Text = "";
         MainErrorText.Visibility = Visibility.Collapsed;
         ActionButton.IsEnabled = false;
@@ -101,7 +151,10 @@ public partial class BitbucketDialog : Window
         SetupPanel.Visibility = Visibility.Collapsed;
         MainPanel.Visibility = Visibility.Visible;
         ConnectedActions.Visibility = Visibility.Visible;
-        SubtitleText.Text = $"Workspace: {BitbucketConfigStore.Workspace}";
+        var workspace = HostingConfigStore.WorkspaceFor(_provider);
+        SubtitleText.Text = string.IsNullOrEmpty(workspace)
+            ? $"{HostingConfigStore.DisplayName(_provider)} · connected"
+            : $"{HostingConfigStore.DisplayName(_provider)} · workspace {workspace}";
         FilterBox.Text = "";
         FilterBox.IsEnabled = true;
         RefreshButton.IsEnabled = true;
@@ -111,23 +164,27 @@ public partial class BitbucketDialog : Window
     {
         try
         {
-            Process.Start(new ProcessStartInfo("https://id.atlassian.com/manage-profile/security/api-tokens")
-            {
-                UseShellExecute = true,
-            });
+            Process.Start(new ProcessStartInfo(HostingConfigStore.TokenPageUrl(_provider)) { UseShellExecute = true });
         }
         catch
         {
         }
     }
 
+    private static Task<List<HostingRepo>> ListForProviderAsync(string provider, string workspace, string token, IProgress<string>? progress, CancellationToken ct) => provider switch
+    {
+        "github" => GitHubService.ListRepositoriesAsync(token, progress, ct),
+        "gitlab" => GitLabService.ListRepositoriesAsync(token, progress, ct),
+        _ => BitbucketService.ListRepositoriesAsync(workspace, token, progress, ct),
+    };
+
     private async void SaveConnect_Click(object sender, RoutedEventArgs e)
     {
-        var workspace = WorkspaceBox.Text.Trim();
+        var workspace = _provider == "bitbucket" ? WorkspaceBox.Text.Trim() : "";
         var token = TokenBox.Password.Trim();
-        var config = BitbucketConfigStore.GetConfig();
+        var config = HostingConfigStore.GetConfig(_provider);
 
-        if (workspace.Length == 0)
+        if (_provider == "bitbucket" && workspace.Length == 0)
         {
             ShowSetupError("Enter your Bitbucket workspace slug.");
             WorkspaceBox.Focus();
@@ -136,12 +193,12 @@ public partial class BitbucketDialog : Window
 
         if (token.Length == 0 && !(_editing && config.HasToken))
         {
-            ShowSetupError("Enter an API token.");
+            ShowSetupError("Enter a personal access token.");
             TokenBox.Focus();
             return;
         }
 
-        var tokenToUse = token.Length > 0 ? token : BitbucketConfigStore.Token;
+        var tokenToUse = token.Length > 0 ? token : HostingConfigStore.TokenFor(_provider);
         SetSetupBusy(true);
         SetupErrorText.Visibility = Visibility.Collapsed;
         CancelOperation();
@@ -150,15 +207,15 @@ public partial class BitbucketDialog : Window
         {
             _cts = new CancellationTokenSource();
             var progress = new Progress<string>(line => { if (!_closed) StatusText.Text = line; });
-            var repos = await BitbucketService.ListRepositoriesAsync(workspace, tokenToUse, progress, _cts.Token);
+            var repos = await ListForProviderAsync(_provider, workspace, tokenToUse, progress, _cts.Token);
 
             try
             {
-                BitbucketConfigStore.Save(workspace, token.Length > 0 ? token : null);
+                HostingConfigStore.Save(_provider, workspace, token.Length > 0 ? token : null);
             }
             catch (Exception ex)
             {
-                ShowSetupError($"Could not store the API token in Windows Credential Manager: {ex.Message}");
+                ShowSetupError($"Could not store the token in Windows Credential Manager: {ex.Message}");
                 return;
             }
 
@@ -186,6 +243,7 @@ public partial class BitbucketDialog : Window
     {
         WorkspaceBox.IsEnabled = !busy;
         TokenBox.IsEnabled = !busy;
+        ProviderList.IsEnabled = !busy && !_editing;
         SaveConnectButton.IsEnabled = !busy;
         SaveConnectButton.Content = busy ? "Connecting…" : "Save & Connect";
     }
@@ -201,7 +259,7 @@ public partial class BitbucketDialog : Window
         if (_loading)
             return;
 
-        var config = BitbucketConfigStore.GetConfig();
+        var config = HostingConfigStore.GetConfig(_provider);
         if (!config.IsConfigured)
         {
             ShowSetupPanel(editing: false);
@@ -210,23 +268,24 @@ public partial class BitbucketDialog : Window
 
         _loading = true;
         MainErrorText.Visibility = Visibility.Collapsed;
-        _allRepos = new List<BitbucketRepo>();
+        _allRepos = new List<HostingRepo>();
         ReposList.ItemsSource = null;
         FilterBox.IsEnabled = false;
         RefreshButton.IsEnabled = false;
         ActionButton.IsEnabled = false;
         LoadingText.Visibility = Visibility.Visible;
         EmptyText.Visibility = Visibility.Collapsed;
-        StatusText.Text = "Loading repositories from Bitbucket…";
+        StatusText.Text = $"Loading repositories from {HostingConfigStore.DisplayName(_provider)}…";
         CancelOperation();
 
         try
         {
             _cts = new CancellationTokenSource();
             var progress = new Progress<string>(line => { if (!_closed) StatusText.Text = line; });
-            _allRepos = await BitbucketService.ListRepositoriesAsync(config.Workspace, BitbucketConfigStore.Token, progress, _cts.Token);
+            _allRepos = await ListForProviderAsync(_provider, config.Workspace, HostingConfigStore.TokenFor(_provider), progress, _cts.Token);
             ApplyFilter();
-            StatusText.Text = $"{_allRepos.Count} repositor{(_allRepos.Count == 1 ? "y" : "ies")} in {config.Workspace}";
+            var where = string.IsNullOrEmpty(config.Workspace) ? HostingConfigStore.DisplayName(_provider) : config.Workspace;
+            StatusText.Text = $"{_allRepos.Count} repositor{(_allRepos.Count == 1 ? "y" : "ies")} in {where}";
         }
         catch (OperationCanceledException)
         {
@@ -263,7 +322,7 @@ public partial class BitbucketDialog : Window
             return;
 
         var query = FilterBox.Text.Trim();
-        List<BitbucketRepo> filtered;
+        List<HostingRepo> filtered;
         if (query.Length == 0)
         {
             filtered = _allRepos;
@@ -277,14 +336,16 @@ public partial class BitbucketDialog : Window
                 r.Description.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
-        var selected = ReposList.SelectedItem as BitbucketRepo;
+        var selected = ReposList.SelectedItem as HostingRepo;
         ReposList.ItemsSource = filtered;
         if (selected != null && filtered.Contains(selected))
             ReposList.SelectedItem = selected;
 
-        EmptyText.Visibility = !_loading && filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Visibility = !_loading && filtered.Count == 0 && MainErrorText.Visibility != Visibility.Visible
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         EmptyText.Text = _allRepos.Count == 0
-            ? "No repositories found in this workspace."
+            ? $"No repositories found in {HostingConfigStore.DisplayName(_provider)}."
             : "No repositories match your filter.";
 
         UpdateActionState();
@@ -296,12 +357,12 @@ public partial class BitbucketDialog : Window
 
     private void UpdateActionState()
     {
-        var repo = ReposList.SelectedItem as BitbucketRepo;
+        var repo = ReposList.SelectedItem as HostingRepo;
         ActionButton.IsEnabled = !_loading && repo != null;
         if (repo != null)
             StatusText.Text = $"{repo.FullName}  ·  {repo.CloneUrl}";
         else if (!_loading && MainPanel.Visibility == Visibility.Visible && _allRepos.Count > 0)
-            StatusText.Text = $"{_allRepos.Count} repositor{(_allRepos.Count == 1 ? "y" : "ies")} in {BitbucketConfigStore.Workspace}";
+            StatusText.Text = $"{_allRepos.Count} repositor{(_allRepos.Count == 1 ? "y" : "ies")} in {HostingConfigStore.DisplayName(_provider)}";
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)
@@ -315,11 +376,10 @@ public partial class BitbucketDialog : Window
 
     private void Disconnect_Click(object sender, RoutedEventArgs e)
     {
-        BitbucketConfigStore.Clear();
-        _allRepos = new List<BitbucketRepo>();
+        HostingConfigStore.Clear(_provider);
+        _allRepos = new List<HostingRepo>();
         ReposList.ItemsSource = null;
-        SubtitleText.Text = "Connect Bitbucket Cloud to browse and clone repositories";
-        WorkspaceBox.Text = "";
+        SubtitleText.Text = $"Connect {HostingConfigStore.DisplayName(_provider)} to browse and clone repositories";
         ShowSetupPanel(editing: false);
     }
 
@@ -331,10 +391,10 @@ public partial class BitbucketDialog : Window
 
     private void Action_Click(object sender, RoutedEventArgs e)
     {
-        if (ReposList.SelectedItem is not BitbucketRepo repo)
+        if (ReposList.SelectedItem is not HostingRepo repo)
             return;
 
-        if (_mode == BitbucketDialogMode.Pick)
+        if (_mode == HostingDialogMode.Pick)
         {
             SelectedRepo = repo;
             DialogResult = true;

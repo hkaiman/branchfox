@@ -21,6 +21,7 @@ internal static class Program
             ("Diff parser: split rows + hide whitespace", DiffParserFlow),
             ("Bitbucket parse + error mapping", BitbucketFlow),
             ("Tags, stashes, commit details", TagsStashesFlow),
+            ("Worktrees: add, list, remove", WorktreesFlow),
             ("Headless XAML: views and dialogs instantiate", HeadlessXamlFlow),
         };
 
@@ -249,8 +250,30 @@ internal static class Program
 
         var caught = false;
         try { BitbucketService.ListRepositoriesAsync("team", " ", null, default).GetAwaiter().GetResult(); }
-        catch (BitbucketException) { caught = true; }
-        Assert(caught, "empty token should throw BitbucketException");
+        catch (HostingException) { caught = true; }
+        Assert(caught, "empty token should throw HostingException");
+
+        var ghJson = """
+        { "name": "demo", "full_name": "octo/demo", "description": "gh", "private": false, "updated_at": "2026-12-21T08:00:00Z",
+          "clone_url": "https://github.com/octo/demo.git", "html_url": "https://github.com/octo/demo" }
+        """;
+        using (var ghDoc = JsonDocument.Parse(ghJson))
+        {
+            var gh = GitHubService.ParseRepository(ghDoc.RootElement);
+            Assert(gh.Provider == "GitHub" && gh.FullName == "octo/demo" && !gh.IsPrivate && gh.CloneUrl.EndsWith("demo.git"), "GitHub parse failed");
+        }
+
+        var glJson = """
+        { "name": "demo", "path": "demo", "path_with_namespace": "group/demo", "description": "gl", "visibility": "private",
+          "last_activity_at": "2026-12-21T08:00:00Z", "http_url_to_repo": "https://gitlab.com/group/demo.git", "web_url": "https://gitlab.com/group/demo" }
+        """;
+        using (var glDoc = JsonDocument.Parse(glJson))
+        {
+            var gl = GitLabService.ParseRepository(glDoc.RootElement);
+            Assert(gl.Provider == "GitLab" && gl.FullName == "group/demo" && gl.IsPrivate && gl.CloneUrl.Contains("gitlab.com/group/demo.git"), "GitLab parse failed");
+        }
+        Assert(GitHubService.MapError(System.Net.HttpStatusCode.Unauthorized).Contains("authentication", StringComparison.OrdinalIgnoreCase), "GitHub 401 mapping");
+        Assert(GitLabService.MapError(System.Net.HttpStatusCode.Forbidden).Contains("scope", StringComparison.OrdinalIgnoreCase), "GitLab 403 mapping");
     }
 
     private static void TagsStashesFlow()
@@ -278,6 +301,25 @@ internal static class Program
         Assert(g.GetUnstagedChanges().Any(c => c.Path == "a.txt"), "stash apply should restore changes");
     }
 
+    private static void WorktreesFlow()
+    {
+        var root = NewScratchRepo("worktrees");
+        using var g = new GitService();
+        g.Open(root);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "one\n");
+        g.Stage("a.txt");
+        g.Commit("base");
+
+        var mainWorktree = Path.Combine(Path.GetTempPath(), "opencode", ($"bf-wt-{Guid.NewGuid():N}")[..36]);
+        g.AddWorktree(mainWorktree, "wt-work", createNewBranch: true);
+        var worktrees = g.GetWorktrees();
+        Assert(worktrees.Count == 2, "expected main + added worktree");
+        Assert(worktrees.Any(w => w.Branch == "wt-work" && string.Equals(Path.GetFullPath(w.Path), Path.GetFullPath(mainWorktree), StringComparison.OrdinalIgnoreCase)), $"added worktree should be listed (got: {string.Join(" | ", worktrees.Select(w => w.Path))})");
+
+        g.RemoveWorktree(mainWorktree, force: false);
+        Assert(g.GetWorktrees().Count == 1, "worktree should be removed");
+    }
+
     private static void HeadlessXamlFlow()
     {
         var app = new App();
@@ -288,5 +330,6 @@ internal static class Program
         _ = new FileHistoryDialog("a.txt", new List<BranchFox.Models.FileHistoryEntry>(), _ => "");
         _ = new BlameDialog("a.txt", new List<BranchFox.Models.BlameLine>());
         _ = new CloneDialog("C:\\temp");
+        _ = new WorktreesDialog("C:\\temp", new GitService());
     }
 }

@@ -111,8 +111,9 @@ public sealed class PushInfo
     public bool SetUpstream { get; init; }
 }
 
-public sealed class BitbucketRepo
+public sealed class HostingRepo
 {
+    public string Provider { get; init; } = "";
     public string Name { get; init; } = "";
     public string Slug { get; init; } = "";
     public string FullName { get; init; } = "";
@@ -123,6 +124,16 @@ public sealed class BitbucketRepo
     public DateTimeOffset UpdatedOn { get; init; }
     public string VisibilityText => IsPrivate ? "Private" : "Public";
     public string UpdatedText => UpdatedOn == DateTimeOffset.MinValue ? "" : UpdatedOn.ToLocalTime().ToString("d MMM yyyy");
+}
+
+public sealed class WorktreeInfo
+{
+    public string Path { get; init; } = "";
+    public string Head { get; init; } = "";
+    public string Branch { get; init; } = "";
+    public bool IsBare { get; init; }
+    public bool IsDetached { get; init; }
+    public string DisplayBranch => IsBare ? "(bare)" : IsDetached || Branch.Length == 0 ? "(detached)" : Branch;
 }
 
 public sealed class StashInfo

@@ -95,7 +95,7 @@
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,0,0">
                     <Button Content="Settings" Click="Settings_Click" Style="{StaticResource GhostButton}" Margin="0,0,6,0"/>
                     <Button Content="Refresh" Click="Refresh_Click" Style="{StaticResource GhostButton}" Margin="0,0,6,0"/>
-                    <Button Content="Bitbucket" Click="Bitbucket_Click" Style="{StaticResource GhostButton}" Margin="0,0,6,0"/>
+                    <Button Content="Hosting" Click="Bitbucket_Click" Style="{StaticResource GhostButton}" Margin="0,0,6,0"/>
                     <Button Content="Clone…" Click="Clone_Click" Style="{StaticResource GhostButton}" Margin="0,0,6,0"/>
                     <Button Content="Open Repo…" Click="OpenRepo_Click" Style="{StaticResource PrimaryButton}"/>
                 </StackPanel>
@@ -144,7 +144,7 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,22,0,0">
                         <Button Content="Open Repository" Click="OpenRepo_Click" Style="{StaticResource GhostButton}" Padding="18,8" FontSize="13" Margin="0,0,8,0"/>
                         <Button Content="Clone Repository…" Click="Clone_Click" Style="{StaticResource GhostButton}" Padding="18,8" FontSize="13" Margin="0,0,8,0"/>
-                        <Button Content="Open from Bitbucket…" Click="Bitbucket_Click" Style="{StaticResource PrimaryButton}" Padding="18,8" FontSize="13"/>
+                        <Button Content="Open from Hosting…" Click="Bitbucket_Click" Style="{StaticResource PrimaryButton}" Padding="18,8" FontSize="13"/>
                     </StackPanel>
                     <TextBlock Text="or run  BranchFox.exe C:\path\to\repo" Foreground="#5B6779" FontSize="11" HorizontalAlignment="Center" Margin="0,16,0,0" FontFamily="Consolas"/>
                     <TextBlock Text="Press Ctrl+K for the command palette" Foreground="#5B6779" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0"/>

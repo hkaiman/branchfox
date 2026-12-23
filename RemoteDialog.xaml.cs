@@ -34,7 +34,7 @@ public partial class RemoteDialog : Window
 
     private void BrowseBitbucket_Click(object sender, RoutedEventArgs e)
     {
-        var repo = BitbucketDialog.ShowPicker(this);
+        var repo = HostingDialog.ShowPicker(this);
         if (repo == null)
             return;
 

@@ -33,13 +33,27 @@ public static class GitRunner
         psi.Environment["GIT_SEQUENCE_EDITOR"] = "true";
         psi.Environment["GIT_MERGE_AUTOEDIT"] = "no";
 
-        var bitbucketToken = BitbucketConfigStore.Token;
+        var gitConfigs = new List<(string Key, string Value)>();
+        var bitbucketToken = HostingConfigStore.TokenFor("bitbucket");
         if (!string.IsNullOrEmpty(bitbucketToken))
         {
             var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes("x-bitbucket-api-token-auth:" + bitbucketToken));
-            psi.Environment["GIT_CONFIG_COUNT"] = "1";
-            psi.Environment["GIT_CONFIG_KEY_0"] = "http.https://bitbucket.org/.extraheader";
-            psi.Environment["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + basic;
+            gitConfigs.Add(("http.https://bitbucket.org/.extraheader", "Authorization: Basic " + basic));
+        }
+        var githubToken = HostingConfigStore.TokenFor("github");
+        if (!string.IsNullOrEmpty(githubToken))
+        {
+            var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes("x-access-token:" + githubToken));
+            gitConfigs.Add(("http.https://github.com/.extraheader", "Authorization: Basic " + basic));
+        }
+        if (gitConfigs.Count > 0)
+        {
+            psi.Environment["GIT_CONFIG_COUNT"] = gitConfigs.Count.ToString();
+            for (var i = 0; i < gitConfigs.Count; i++)
+            {
+                psi.Environment[$"GIT_CONFIG_KEY_{i}"] = gitConfigs[i].Key;
+                psi.Environment[$"GIT_CONFIG_VALUE_{i}"] = gitConfigs[i].Value;
+            }
         }
 
         using var process = new Process { StartInfo = psi };

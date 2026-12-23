@@ -220,13 +220,25 @@ Status: tests pass (9/9), portable release artifact produced; installer script r
 
 ---
 
-## Phase 7 — Later / Ideas (not committed)
+## Phase 7 — Expansion (partially complete)
 
-- GitHub/GitLab providers on the same `IHostingProvider` abstraction.
+**Done in v0.3.0:**
+
+- [x] GitHub and GitLab repository providers alongside Bitbucket Cloud in a unified `HostingDialog` (provider chips, per-provider token setup, repo filter, clone, add remote). `HostingConfigStore` stores tokens per provider in Windows Credential Manager (`BranchFox:bitbucket`, `BranchFox:github`, `BranchFox:gitlab`); the selected provider and Bitbucket workspace live in `settings.json`.
+- [x] GitHub and GitLab REST clients (`GitHubService`, `GitLabService`) with pagination, JSON parsing, and error mapping; shared `HostingException`. GitHub token is also injected for `github.com` HTTPS Git operations (Basic `x-access-token` via env `http.extraheader`); Bitbucket keeps the existing header injection; GitLab relies on Git Credential Manager / SSH for Git operations.
+- [x] Worktrees: `WorktreesDialog` (Branches header "Worktrees" link + palette "Worktrees…"): list worktrees, add with new or existing branch, remove (confirmation respects settings), open a worktree in a new tab.
+- [x] Tests extended to 10 (GitHub/GitLab parsing + error mapping, worktrees add/list/remove).
+
+**Deferred (future work):**
+
 - Pull request list/review (Bitbucket, GitHub, GitLab).
-- Worktrees, submodules, Git LFS, GPG signing.
+- Submodules, Git LFS, GPG signing.
 - Interactive rebase UI.
-- Multi-window per repo and drag-reorder tabs.
+- Multi-window per repository and drag-reorder tabs.
+- Built-in visual conflict resolver.
+- Light theme.
+- 50k-commit benchmark and further background initial loading.
+- Inno Setup compile (script ready; install Inno Setup to build the setup exe).
 - AI-assisted commit messages (opt-in, local/provider key).
 
 ---
@@ -242,6 +254,7 @@ Status: tests pass (9/9), portable release artifact produced; installer script r
 | 4 | Branch delete/rename, merge, rebase, cherry-pick, conflicts | Complete |
 | 5 | Search, blame, hunk/line staging, side-by-side, shortcuts | Complete (perf benchmark deferred) |
 | 6 | Tests, settings, file watching, logging, installer | Complete (light theme deferred) |
-| 7 | Extra providers, PRs, worktrees, interactive rebase | Ideas |
+| 7 | GitHub/GitLab providers, worktrees | Partial (v0.3.0) |
+| 7+ | PR review, submodules/LFS/signing, interactive rebase, multi-window, light theme, conflict resolver | Deferred |
 
-**Immediate next step:** Phase 7 ideas — GitHub/GitLab providers, pull request review (Bitbucket/GitHub/GitLab), worktrees/submodules/LFS/signing, interactive rebase UI, multi-window/drag-reorder tabs, plus the deferred light theme, built-in conflict resolver, installer compile, and 50k-commit benchmark.
+**Current backlog (not scheduled):** PR review across hosts, submodules / Git LFS / GPG signing, interactive rebase UI, multi-window + drag-reorder tabs, built-in conflict resolver, light theme, 50k-commit benchmark, compiling the Inno Setup installer, AI-assisted commit messages.

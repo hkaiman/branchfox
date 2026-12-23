@@ -14,8 +14,8 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
 - **Changes & diffs** — staged/unstaged lists, stage/unstage one or all, stage hunk / unstage hunk / stage line, side-by-side diff, hide whitespace, image diff preview, file history, blame.
 - **Commit workflow** — commit (Ctrl+Enter), amend last commit, undo last local commit (soft reset, disabled when pushed), commit message history.
 - **Remotes & sync** — clone, add/edit remote, fetch, pull (`--ff-only`), push (sets upstream on first push), remote-tracking branches, ahead/behind indicator, cancelable operations.
-- **Bitbucket Cloud** — connect with an Atlassian API token (stored in Windows Credential Manager), browse/filter workspace repositories, clone, or add as a remote.
-- **Branching** — create, checkout, rename, delete (merged warning), merge, rebase, cherry-pick, revert, set/clear upstream, conflict workflow with an in-progress operation banner (Continue / Abort).
+- **Git hosting providers** — Bitbucket Cloud, GitHub and GitLab: connect with an API/personal access token (stored in Windows Credential Manager), browse/filter repositories, clone, or add as a remote.
+- **Branching** — create, checkout, rename, delete (merged warning), merge, rebase, cherry-pick, revert, set/clear upstream, conflict workflow with an in-progress operation banner (Continue / Abort), worktree manager (add/list/remove/open in a tab).
 - **Everyday tools** — stash (all, selected file, view diff, apply, pop, drop), tags (create, delete, jump to commit), discard changes (file or all), file history, blame.
 - **Workflow** — command palette (Ctrl+K), keyboard shortcuts, file-watcher auto-refresh (debounced), refresh on focus (optional), auto-open last tabs, recent commit messages.
 - **Local & private** — no account required, no telemetry, settings in `%AppData%\BranchFox\settings.json`, secrets only in Windows Credential Manager, local log with rotation.
@@ -56,12 +56,15 @@ Palette commands include: Open/Clone/Bitbucket, Settings, New Branch, Fetch, Pul
 
 Mouse: double-click a branch to checkout, a remote branch to create/checkout a local tracking branch, a staged/unstaged file to stage/unstage it, a stash to apply it, a tag to jump to its commit. Right-click for context actions (discard, stash file, file history, blame, branch ops, cherry-pick/revert, commit diff actions).
 
-## Bitbucket Cloud setup
+## Hosting provider setup (Bitbucket / GitHub / GitLab)
 
-1. Create an Atlassian API token with **Bitbucket** scopes: `read:repository:bitbucket` to list/clone and `write:repository:bitbucket` to push.
-2. In BranchFox open **Bitbucket**, enter your workspace slug and the API token.
-3. The token is stored in **Windows Credential Manager** (target `BranchFox:bitbucket`); only the workspace slug goes into `settings.json`.
-4. The same token is passed to Git for `bitbucket.org` HTTPS operations via environment-based `http.extraheader` — never written to the remote URL or `.git/config`.
+Open **Hosting** in the toolbar (or "Open from Hosting…" on the welcome screen, or "Browse hosting…" in Add Remote) and pick a provider:
+
+- **Bitbucket Cloud** — enter the workspace slug and an Atlassian API token with `read:repository:bitbucket` (add `write:repository:bitbucket` to push).
+- **GitHub** — enter a personal access token (classic `repo` scope; or fine-grained with read access to repository contents, add write to push).
+- **GitLab** — enter a personal access token with `read_api` + `read_repository` (add `write_repository` to push).
+
+Tokens are stored in **Windows Credential Manager** (targets `BranchFox:bitbucket`, `BranchFox:github`, `BranchFox:gitlab`); only the selected provider and Bitbucket workspace slug go into `settings.json`. Bitbucket and GitHub tokens are also passed to Git for HTTPS clone/fetch/push via environment-based `http.extraheader` — never written to the remote URL or `.git/config`. GitLab Git operations rely on Git Credential Manager / SSH keys.
 
 ## Settings & data locations
 
@@ -78,19 +81,20 @@ MainWindow.xaml/.cs   window chrome, repo tabs (persisted), welcome, command pal
 RepoView.xaml/.cs     per-repository UI: branches/stashes/tags/remotes, history, changes, diff, status bar
 SettingsDialog        general settings, clone destination, recent messages
 CloneDialog           clone URL + destination with progress/cancel
-RemoteDialog          add/edit remote, Browse Bitbucket
-BitbucketDialog       Bitbucket connect + repo picker (clone or pick for remote)
+RemoteDialog          add/edit remote, Browse hosting
+HostingDialog         Bitbucket / GitHub / GitLab connect + repo picker (clone or pick for remote)
+WorktreesDialog       list, add, remove and open worktrees
 FileHistoryDialog     per-file history + diffs
 BlameDialog           read-only blame view
 Services/
   GitService.cs       LibGit2Sharp local operations (status, staging, commit, amend, undo, diff,
-                      branches, tags, stash list, remotes, sync status, blame, image blobs, patches)
+                      branches, tags, stash list, remotes, sync status, blame, image blobs, patches, worktrees)
   GitRunner.cs        spawns system git (ArgumentList, streaming output, cancel, friendly errors)
   NetworkService.cs   clone / fetch / pull / push
   PatchBuilder.cs     unified-diff parsing, hunk/line patch rebuilding
   DiffParser.cs       diff line tagging, split rows, hide-whitespace collapsing
-  BitbucketService.cs Bitbucket Cloud REST v2 client (Bearer API token)
-  BitbucketConfigStore.cs / CredentialStore.cs / SettingsStore.cs / Log.cs
+  BitbucketService.cs / GitHubService.cs / GitLabService.cs  hosting REST clients
+  HostingConfigStore.cs / CredentialStore.cs / SettingsStore.cs / Log.cs
   AppPaths.cs
 Controls/GraphCell.cs commit swimlane renderer
 Models.cs             UI/service models

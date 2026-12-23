@@ -25,7 +25,10 @@
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Height="36" Margin="12,0,8,0">
                         <TextBlock Text="Branches" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
-                        <Button Content="+ New" Click="NewBranch_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Content="Worktrees" Click="Worktrees_Click" Style="{StaticResource LinkButton}" Margin="0,0,6,0"/>
+                            <Button Content="+ New" Click="NewBranch_Click" Style="{StaticResource LinkButton}"/>
+                        </StackPanel>
                     </DockPanel>
                     <TextBlock DockPanel.Dock="Bottom" Text="Double-click a branch to checkout" Foreground="#5B6779" FontSize="11" Margin="12,6,12,10"/>
 

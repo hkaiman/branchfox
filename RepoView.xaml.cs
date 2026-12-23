@@ -50,6 +50,8 @@ public partial class RepoView : UserControl
         return brush;
     }
 
+    public event Action<string>? OpenPathRequested;
+
     public string RepoPath { get; private set; } = "";
     public string RepoName => string.IsNullOrEmpty(RepoPath) ? "Repository" : new DirectoryInfo(RepoPath).Name;
 
@@ -188,6 +190,7 @@ public partial class RepoView : UserControl
         CommitMessageBox.CaretIndex = CommitMessageBox.Text.Length;
     }
 
+    public void CommandShowWorktrees() => Worktrees_Click(this, new RoutedEventArgs());
     public void CommandToggleSplit() => SplitViewCheck.IsChecked = !(SplitViewCheck.IsChecked == true);
     public void CommandToggleWhitespace() => HideWhitespaceCheck.IsChecked = !(HideWhitespaceCheck.IsChecked == true);
     public void CommandClearFilter() => FilterBox.Clear();
@@ -1303,6 +1306,26 @@ public partial class RepoView : UserControl
         {
             ShowError(ex);
         }
+    }
+
+    private void Worktrees_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy)
+            return;
+
+        var owner = OwnerWindow;
+        if (owner == null)
+            return;
+
+        var dialog = new WorktreesDialog(RepoPath, _git) { Owner = owner };
+        if (dialog.ShowDialog() == true && !string.IsNullOrEmpty(dialog.OpenPath))
+        {
+            OpenPathRequested?.Invoke(dialog.OpenPath);
+            return;
+        }
+
+        if (dialog.Changed)
+            ReloadAll();
     }
 
     private void NewBranch_Click(object sender, RoutedEventArgs e)

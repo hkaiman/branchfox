@@ -738,6 +738,95 @@ public sealed class GitService : IDisposable
             Commands.Checkout(repo, branch);
     }
 
+    public List<WorktreeInfo> GetWorktrees()
+    {
+        RequireRepo();
+        var output = GitRunner.RunAsync(new[] { "worktree", "list", "--porcelain" }, RepoPath).GetAwaiter().GetResult();
+        var result = new List<WorktreeInfo>();
+        string? path = null;
+        var head = "";
+        var branch = "";
+        var bare = false;
+        var detached = false;
+
+        void Flush()
+        {
+            if (path != null)
+            {
+                result.Add(new WorktreeInfo { Path = path, Head = head, Branch = branch, IsBare = bare, IsDetached = detached });
+            }
+            path = null;
+            head = "";
+            branch = "";
+            bare = false;
+            detached = false;
+        }
+
+        foreach (var raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = raw.TrimEnd();
+            if (line.StartsWith("worktree ", StringComparison.Ordinal))
+            {
+                Flush();
+                path = line["worktree ".Length..];
+            }
+            else if (line.StartsWith("HEAD ", StringComparison.Ordinal))
+            {
+                head = line["HEAD ".Length..];
+            }
+            else if (line.StartsWith("branch ", StringComparison.Ordinal))
+            {
+                var reference = line["branch ".Length..];
+                branch = reference.StartsWith("refs/heads/", StringComparison.Ordinal) ? reference["refs/heads/".Length..] : reference;
+            }
+            else if (line == "bare")
+            {
+                bare = true;
+            }
+            else if (line == "detached")
+            {
+                detached = true;
+            }
+        }
+        Flush();
+        return result;
+    }
+
+    public void AddWorktree(string path, string branch, bool createNewBranch)
+    {
+        RequireRepo();
+        path = path.Trim();
+        branch = branch.Trim();
+        if (path.Length == 0)
+            throw new InvalidOperationException("Worktree folder path is required.");
+        if (branch.Length == 0)
+            throw new InvalidOperationException("Branch name is required.");
+
+        var args = new List<string> { "worktree", "add" };
+        if (createNewBranch)
+        {
+            args.Add("-b");
+            args.Add(branch);
+            args.Add(path);
+        }
+        else
+        {
+            args.Add(path);
+            args.Add(branch);
+        }
+        GitRunner.RunAsync(args, RepoPath).GetAwaiter().GetResult();
+    }
+
+    public void RemoveWorktree(string path, bool force)
+    {
+        RequireRepo();
+        var args = new List<string> { "worktree", "remove" };
+        if (force)
+            args.Add("--force");
+        args.Add(path);
+        GitRunner.RunAsync(args, RepoPath).GetAwaiter().GetResult();
+    }
+
     public HashSet<string> GetCommitsTouchingPath(string path)
     {
         RequireRepo();

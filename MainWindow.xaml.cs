@@ -157,6 +157,7 @@ public partial class MainWindow : Window
             return null;
         }
 
+        view.OpenPathRequested += path => OpenRepoTab(path, select: true);
         var tab = new RepoTab { Path = view.RepoPath, Name = view.RepoName, View = view };
         _tabs.Add(tab);
         TabsList.Items.Refresh();
@@ -243,7 +244,7 @@ public partial class MainWindow : Window
         {
             new() { Title = "Open Repository…", Run = () => OpenRepo_Click(this, new RoutedEventArgs()) },
             new() { Title = "Clone Repository…", Run = () => Clone_Click(this, new RoutedEventArgs()) },
-            new() { Title = "Open from Bitbucket…", Run = () => Bitbucket_Click(this, new RoutedEventArgs()) },
+            new() { Title = "Open from Hosting (Bitbucket / GitHub / GitLab)…", Run = () => Bitbucket_Click(this, new RoutedEventArgs()) },
             new() { Title = "Settings…", Run = () => Settings_Click(this, new RoutedEventArgs()) },
             new() { Title = "Refresh", Shortcut = "Ctrl+R", Run = () => Refresh_Click(this, new RoutedEventArgs()) },
         };
@@ -261,6 +262,7 @@ public partial class MainWindow : Window
                 new PaletteCommand { Title = "Stash All", Run = () => view.CommandStashAll() },
                 new PaletteCommand { Title = "Add Remote…", Run = () => view.CommandAddRemote() },
                 new PaletteCommand { Title = "Add Tag…", Run = () => view.CommandAddTag() },
+                new PaletteCommand { Title = "Worktrees…", Run = () => view.CommandShowWorktrees() },
                 new PaletteCommand { Title = "Search Commits", Shortcut = "Ctrl+F", Run = () => view.CommandFocusFilter() },
                 new PaletteCommand { Title = "Write Commit Message", Run = () => view.CommandFocusCommitMessage() },
                 new PaletteCommand { Title = "Clear Commit Filter", Run = () => view.CommandClearFilter() },
@@ -337,7 +339,7 @@ public partial class MainWindow : Window
 
     private void Bitbucket_Click(object sender, RoutedEventArgs e)
     {
-        var cloned = BitbucketDialog.ShowForClone(this);
+        var cloned = HostingDialog.ShowForClone(this);
         if (!string.IsNullOrWhiteSpace(cloned))
             OpenRepoTab(cloned, select: true);
     }

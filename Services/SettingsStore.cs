@@ -9,6 +9,7 @@ public sealed class AppSettings
     public string? ActiveTab { get; set; }
     public string? CloneParent { get; set; }
     public string? BitbucketWorkspace { get; set; }
+    public string HostingProvider { get; set; } = "bitbucket";
     public bool ConfirmDestructiveActions { get; set; } = true;
     public bool RefreshOnFocus { get; set; }
     public bool AutoRefreshOnFileChanges { get; set; } = true;

@@ -1,15 +1,10 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using BranchFox.Models;
 
 namespace BranchFox.Services;
-
-public sealed class BitbucketException : Exception
-{
-    public BitbucketException(string message, Exception? inner = null) : base(message, inner) { }
-}
 
 public static class BitbucketService
 {
@@ -22,7 +17,7 @@ public static class BitbucketService
         return client;
     }
 
-    public static async Task<List<BitbucketRepo>> ListRepositoriesAsync(
+    public static async Task<List<HostingRepo>> ListRepositoriesAsync(
         string workspace,
         string token,
         IProgress<string>? progress,
@@ -31,11 +26,11 @@ public static class BitbucketService
         workspace = workspace.Trim();
         token = token.Trim();
         if (workspace.Length == 0)
-            throw new BitbucketException("Workspace is required.");
+            throw new HostingException("Workspace is required.");
         if (token.Length == 0)
-            throw new BitbucketException("API token is required.");
+            throw new HostingException("API token is required.");
 
-        var results = new List<BitbucketRepo>();
+        var results = new List<HostingRepo>();
         var url = $"https://api.bitbucket.org/2.0/repositories/{Uri.EscapeDataString(workspace)}?pagelen=100&sort=-updated_on";
         var pages = 0;
 
@@ -56,13 +51,13 @@ public static class BitbucketService
             }
             catch (Exception ex)
             {
-                throw new BitbucketException("Network error: could not reach Bitbucket. Check your connection.", ex);
+                throw new HostingException("Network error: could not reach Bitbucket. Check your connection.", ex);
             }
 
             using (response)
             {
                 if (!response.IsSuccessStatusCode)
-                    throw new BitbucketException(MapError(response.StatusCode, workspace));
+                    throw new HostingException(MapError(response.StatusCode, workspace));
 
                 var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 try
@@ -82,12 +77,12 @@ public static class BitbucketService
                 }
                 catch (JsonException ex)
                 {
-                    throw new BitbucketException("Bitbucket returned an unexpected response.", ex);
+                    throw new HostingException("Bitbucket returned an unexpected response.", ex);
                 }
             }
 
             pages++;
-            progress?.Report($"Loaded {results.Count} repositories…");
+            progress?.Report($"Loaded {results.Count} repositoriesâ€¦");
         }
 
         return results;
@@ -106,7 +101,7 @@ public static class BitbucketService
         _ => $"Bitbucket request failed ({(int)status} {status}).",
     };
 
-    public static BitbucketRepo ParseRepository(JsonElement item, string workspace)
+    public static HostingRepo ParseRepository(JsonElement item, string workspace)
     {
         string Str(string name) =>
             item.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.String
@@ -150,8 +145,9 @@ public static class BitbucketService
 
         var isPrivate = item.TryGetProperty("is_private", out var privateProp) && privateProp.ValueKind == JsonValueKind.True;
 
-        return new BitbucketRepo
+        return new HostingRepo
         {
+            Provider = "Bitbucket",
             Name = Str("name"),
             Slug = slug,
             FullName = fullName,
@@ -163,3 +159,4 @@ public static class BitbucketService
         };
     }
 }
+
