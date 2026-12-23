@@ -1,0 +1,419 @@
+using System.IO;
+using System.Text;
+using System.Windows.Media;
+using BranchFox.Models;
+using LibGit2Sharp;
+
+namespace BranchFox.Services;
+
+public sealed class GitService : IDisposable
+{
+    private Repository? _repo;
+    private static readonly Dictionary<string, Brush> BrushCache = new();
+
+    public string? RepoPath { get; private set; }
+    public bool IsOpen => _repo != null;
+
+    public void Open(string path)
+    {
+        var discovered = Repository.Discover(path);
+        if (string.IsNullOrWhiteSpace(discovered))
+            throw new InvalidOperationException("That folder is not inside a Git repository.");
+
+        var repo = new Repository(discovered);
+        _repo?.Dispose();
+        _repo = repo;
+        RepoPath = repo.Info.WorkingDirectory?.TrimEnd('\\', '/') ?? repo.Info.Path;
+    }
+
+    private Repository RequireRepo() => _repo ?? throw new InvalidOperationException("No repository is open.");
+
+    public List<BranchInfo> GetBranches()
+    {
+        var repo = RequireRepo();
+        return repo.Branches
+            .Where(b => !b.IsRemote)
+            .OrderByDescending(b => b.IsCurrentRepositoryHead)
+            .ThenBy(b => b.FriendlyName, StringComparer.OrdinalIgnoreCase)
+            .Select(b => new BranchInfo
+            {
+                Name = b.FriendlyName,
+                IsCurrent = b.IsCurrentRepositoryHead,
+                TipSha = b.Tip?.Sha,
+            })
+            .ToList();
+    }
+
+    public List<CommitNode> GetCommits(int max = 400)
+    {
+        var repo = RequireRepo();
+        if (repo.Info.IsHeadUnborn && !repo.Refs.Any())
+            return new List<CommitNode>();
+
+        var commits = repo.Commits.QueryBy(new CommitFilter
+        {
+            IncludeReachableFrom = repo.Refs,
+            SortBy = CommitSortStrategies.Topological | CommitSortStrategies.Time,
+        }).Take(max).ToList();
+
+        var refLabels = BuildRefLabels(repo);
+        var active = new List<string?>();
+        var result = new List<CommitNode>(commits.Count);
+
+        foreach (var c in commits)
+        {
+            var before = Enumerable.Range(0, active.Count).Where(i => active[i] != null).ToArray();
+
+            var lane = active.IndexOf(c.Sha);
+            if (lane < 0)
+            {
+                lane = active.IndexOf(null);
+                if (lane < 0)
+                {
+                    active.Add(null);
+                    lane = active.Count - 1;
+                }
+            }
+            active[lane] = null;
+
+            var parentShas = c.Parents.Select(p => p.Sha).ToArray();
+            var parentLanes = new List<int>();
+            for (var pi = 0; pi < parentShas.Length; pi++)
+            {
+                var parentSha = parentShas[pi];
+                var existing = active.IndexOf(parentSha);
+                if (existing >= 0)
+                {
+                    parentLanes.Add(existing);
+                }
+                else if (pi == 0 && active[lane] == null)
+                {
+                    active[lane] = parentSha;
+                    parentLanes.Add(lane);
+                }
+                else
+                {
+                    var free = active.IndexOf(null);
+                    if (free < 0)
+                    {
+                        active.Add(parentSha);
+                        free = active.Count - 1;
+                    }
+                    else
+                    {
+                        active[free] = parentSha;
+                    }
+                    parentLanes.Add(free);
+                }
+            }
+
+            while (active.Count > 0 && active[^1] == null)
+                active.RemoveAt(active.Count - 1);
+
+            var after = Enumerable.Range(0, active.Count).Where(i => active[i] != null).ToArray();
+
+            refLabels.TryGetValue(c.Sha, out var labels);
+
+            result.Add(new CommitNode
+            {
+                Sha = c.Sha,
+                Summary = c.MessageShort,
+                AuthorName = c.Author.Name,
+                When = c.Author.When,
+                RefsText = labels is { Count: > 0 } ? string.Join(" · ", labels) + "  " : "",
+                Lane = lane,
+                LanesBefore = before,
+                LanesAfter = after,
+                ParentLanes = parentLanes.Distinct().ToArray(),
+            });
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, List<string>> BuildRefLabels(Repository repo)
+    {
+        var map = new Dictionary<string, List<string>>();
+
+        void Add(string? sha, string label)
+        {
+            if (string.IsNullOrEmpty(sha)) return;
+            if (!map.TryGetValue(sha, out var list))
+                map[sha] = list = new List<string>();
+            if (!list.Contains(label))
+                list.Add(label);
+        }
+
+        var head = repo.Head;
+        if (!repo.Info.IsHeadUnborn && head.Tip != null)
+            Add(head.Tip.Sha, repo.Info.IsHeadDetached ? "HEAD (detached)" : "HEAD → " + head.FriendlyName);
+
+        foreach (var r in repo.Refs)
+        {
+            string? label;
+            var isLocalHead = false;
+            if (r.CanonicalName.StartsWith("refs/heads/", StringComparison.Ordinal))
+            {
+                label = r.CanonicalName["refs/heads/".Length..];
+                isLocalHead = true;
+            }
+            else if (r.CanonicalName.StartsWith("refs/remotes/", StringComparison.Ordinal))
+            {
+                label = r.CanonicalName["refs/remotes/".Length..];
+            }
+            else if (r.CanonicalName.StartsWith("refs/tags/", StringComparison.Ordinal))
+            {
+                label = r.CanonicalName["refs/tags/".Length..];
+            }
+            else
+            {
+                continue;
+            }
+
+            if (label.EndsWith("/HEAD", StringComparison.Ordinal))
+                continue;
+            if (isLocalHead && !repo.Info.IsHeadDetached && string.Equals(label, head.FriendlyName, StringComparison.Ordinal))
+                continue;
+
+            Commit? commit = null;
+            try
+            {
+                var obj = repo.Lookup(r.TargetIdentifier);
+                commit = obj as Commit ?? obj?.Peel<Commit>();
+            }
+            catch
+            {
+            }
+
+            if (commit != null)
+                Add(commit.Sha, label);
+        }
+
+        return map;
+    }
+
+    private static RepositoryStatus RetrieveStatus(Repository repo) =>
+        repo.RetrieveStatus(new StatusOptions
+        {
+            IncludeUntracked = true,
+            RecurseUntrackedDirs = true,
+            IncludeIgnored = false,
+            DetectRenamesInIndex = true,
+            DetectRenamesInWorkDir = true,
+        });
+
+    public List<FileChange> GetStagedChanges() => BuildChanges(RetrieveStatus(RequireRepo()), true);
+
+    public List<FileChange> GetUnstagedChanges() => BuildChanges(RetrieveStatus(RequireRepo()), false);
+
+    private static List<FileChange> BuildChanges(RepositoryStatus status, bool staged)
+    {
+        var result = new List<FileChange>();
+        foreach (var e in status)
+        {
+            var s = e.State;
+            string? letter = null;
+            var name = "";
+
+            if (staged)
+            {
+                if (s.HasFlag(FileStatus.NewInIndex)) { letter = "A"; name = "Added"; }
+                else if (s.HasFlag(FileStatus.ModifiedInIndex)) { letter = "M"; name = "Modified"; }
+                else if (s.HasFlag(FileStatus.DeletedFromIndex)) { letter = "D"; name = "Deleted"; }
+                else if (s.HasFlag(FileStatus.RenamedInIndex)) { letter = "R"; name = "Renamed"; }
+                else if (s.HasFlag(FileStatus.TypeChangeInIndex)) { letter = "T"; name = "Type changed"; }
+
+                if (letter == null) continue;
+
+                result.Add(new FileChange
+                {
+                    Path = e.FilePath,
+                    OldPath = e.HeadToIndexRenameDetails?.OldFilePath ?? "",
+                    StatusLetter = letter,
+                    StatusName = name,
+                    IsStaged = true,
+                    StatusBrush = BrushFor(letter),
+                });
+            }
+            else
+            {
+                if (s.HasFlag(FileStatus.Conflicted)) { letter = "U"; name = "Conflict"; }
+                else if (s.HasFlag(FileStatus.NewInWorkdir)) { letter = "?"; name = "Untracked"; }
+                else if (s.HasFlag(FileStatus.ModifiedInWorkdir)) { letter = "M"; name = "Modified"; }
+                else if (s.HasFlag(FileStatus.DeletedFromWorkdir)) { letter = "D"; name = "Deleted"; }
+                else if (s.HasFlag(FileStatus.RenamedInWorkdir)) { letter = "R"; name = "Renamed"; }
+                else if (s.HasFlag(FileStatus.TypeChangeInWorkdir)) { letter = "T"; name = "Type changed"; }
+
+                if (letter == null) continue;
+
+                result.Add(new FileChange
+                {
+                    Path = e.FilePath,
+                    OldPath = e.IndexToWorkDirRenameDetails?.OldFilePath ?? "",
+                    StatusLetter = letter,
+                    StatusName = name,
+                    IsStaged = false,
+                    IsUntracked = letter == "?",
+                    StatusBrush = BrushFor(letter),
+                });
+            }
+        }
+
+        return result.OrderBy(c => c.Path, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static Brush BrushFor(string letter)
+    {
+        var hex = letter switch
+        {
+            "A" => "#16A34A",
+            "M" => "#D97706",
+            "D" => "#DC2626",
+            "R" => "#7C3AED",
+            "?" => "#2563EB",
+            "U" => "#DB2777",
+            _ => "#64748B",
+        };
+
+        if (BrushCache.TryGetValue(hex, out var cached))
+            return cached;
+
+        var color = (Color)ColorConverter.ConvertFromString(hex);
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        BrushCache[hex] = brush;
+        return brush;
+    }
+
+    public void Stage(string path) => Commands.Stage(RequireRepo(), path);
+
+    public void Unstage(string path) => Commands.Unstage(RequireRepo(), path);
+
+    public void StageAll()
+    {
+        var repo = RequireRepo();
+        foreach (var change in GetUnstagedChanges())
+        {
+            try { Commands.Stage(repo, change.Path); }
+            catch { }
+        }
+    }
+
+    public void UnstageAll()
+    {
+        var repo = RequireRepo();
+        foreach (var change in GetStagedChanges())
+        {
+            try { Commands.Unstage(repo, change.Path); }
+            catch { }
+        }
+    }
+
+    public void Commit(string message)
+    {
+        var repo = RequireRepo();
+        if (string.IsNullOrWhiteSpace(message))
+            throw new InvalidOperationException("Commit message is required.");
+
+        Signature? sig = null;
+        try { sig = repo.Config.BuildSignature(DateTimeOffset.Now); }
+        catch { }
+        sig ??= new Signature("BranchFox", "branchfox@localhost", DateTimeOffset.Now);
+
+        repo.Commit(message.Trim(), sig, sig);
+    }
+
+    public void Checkout(string branchName)
+    {
+        var repo = RequireRepo();
+        var branch = repo.Branches[branchName]
+            ?? throw new InvalidOperationException($"Branch '{branchName}' was not found.");
+        if (branch.IsCurrentRepositoryHead)
+            return;
+        Commands.Checkout(repo, branch);
+    }
+
+    public void CreateBranch(string name, bool checkout = true)
+    {
+        var repo = RequireRepo();
+        name = name.Trim();
+        if (name.Length == 0)
+            throw new InvalidOperationException("Branch name is required.");
+        if (repo.Branches[name] != null)
+            throw new InvalidOperationException($"Branch '{name}' already exists.");
+        var tip = repo.Head.Tip
+            ?? throw new InvalidOperationException("Cannot create a branch before the first commit.");
+
+        var branch = repo.CreateBranch(name, tip);
+        if (checkout)
+            Commands.Checkout(repo, branch);
+    }
+
+    public string GetCommitDiff(string sha)
+    {
+        var repo = RequireRepo();
+        var commit = repo.Lookup<Commit>(sha)
+            ?? throw new InvalidOperationException("Commit not found.");
+        var parentTree = commit.Parents.FirstOrDefault()?.Tree;
+
+        var patch = repo.Diff.Compare<Patch>(parentTree, commit.Tree);
+        var sb = new StringBuilder();
+        foreach (var entry in patch)
+            sb.Append(entry.Patch);
+
+        return sb.Length == 0 ? "(no changes)" : sb.ToString();
+    }
+
+    public string GetStagedDiff(string path)
+    {
+        var repo = RequireRepo();
+        var oldTree = repo.Head.Tip?.Tree;
+        var patch = repo.Diff.Compare<Patch>(oldTree, DiffTargets.Index);
+        var entry = patch.FirstOrDefault(e => e.Path == path || e.OldPath == path);
+        return entry?.Patch ?? "(no diff available)";
+    }
+
+    public string GetUnstagedDiff(string path, bool untracked)
+    {
+        var repo = RequireRepo();
+        string? text = null;
+        try
+        {
+            var patch = repo.Diff.Compare<Patch>(new[] { path });
+            var entry = patch.FirstOrDefault(e => e.Path == path || e.OldPath == path);
+            text = entry?.Patch;
+        }
+        catch
+        {
+        }
+
+        if (!string.IsNullOrEmpty(text))
+            return text;
+
+        if (untracked && RepoPath != null)
+        {
+            var full = System.IO.Path.Combine(RepoPath, path);
+            if (File.Exists(full))
+            {
+                var lines = File.ReadAllLines(full);
+                var sb = new StringBuilder();
+                sb.AppendLine($"diff --git a/{path} b/{path}");
+                sb.AppendLine("new file mode 100644");
+                sb.AppendLine("--- /dev/null");
+                sb.AppendLine($"+++ b/{path}");
+                sb.AppendLine($"@@ -0,0 +1,{lines.Length} @@");
+                foreach (var line in lines.Take(2000))
+                    sb.Append('+').AppendLine(line);
+                return sb.ToString();
+            }
+        }
+
+        return "(no diff available)";
+    }
+
+    public void Dispose()
+    {
+        _repo?.Dispose();
+        _repo = null;
+    }
+}
