@@ -74,6 +74,19 @@ public partial class RepoView : UserControl
     {
         InitializeComponent();
         ShowMainPage(fileStatus: false);
+
+        if (SystemParameters.WorkArea.Height < 900)
+        {
+            SetSectionCollapsed(StashesToggle, StashesLists, true);
+            SetSectionCollapsed(TagsToggle, TagsLists, true);
+            SetSectionCollapsed(RemotesToggle, RemotesLists, true);
+        }
+    }
+
+    private static void SetSectionCollapsed(Button toggle, FrameworkElement lists, bool collapsed)
+    {
+        lists.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        toggle.Content = collapsed ? "▸" : "▾";
     }
 
     private void ShowHistoryPage_Click(object sender, RoutedEventArgs e) => ShowMainPage(fileStatus: false);
@@ -471,12 +484,8 @@ public partial class RepoView : UserControl
             BranchesList.SelectedItem = current;
     }
 
-    private static void ToggleSection(Button toggle, FrameworkElement lists)
-    {
-        var collapse = lists.Visibility == Visibility.Visible;
-        lists.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
-        toggle.Content = collapse ? "▸" : "▾";
-    }
+    private static void ToggleSection(Button toggle, FrameworkElement lists) =>
+        SetSectionCollapsed(toggle, lists, lists.Visibility == Visibility.Visible);
 
     private void RemotesToggle_Click(object sender, RoutedEventArgs e) => ToggleSection(RemotesToggle, RemotesLists);
 
