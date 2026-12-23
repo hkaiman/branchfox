@@ -37,6 +37,7 @@ Built with **.NET 9 WPF + LibGit2Sharp**, using the system **Git CLI** for netwo
   ```
   - `BranchFox-v<version>-win-x64.zip` — standalone self-contained single exe (~56 MB), no runtime needed.
   - `BranchFox-v<version>-win-x64-lite.zip` — framework-dependent + ReadyToRun single exe (~1 MB); **requires the .NET 9 Desktop Runtime** (note .NET 9 is end-of-support; standalone is recommended until a .NET 10 LTS retarget).
+  - The running build flavor is shown in **Settings** ("BranchFox 1.4.1 · Lite (framework-dependent + ReadyToRun)" or "· Standalone (self-contained)") and in the startup log line.
 - Performance benchmark (synthetic repo via `git fast-import`):
   ```powershell
   .\scripts\benchmark.ps1 -Commits 20000 -Runs 2 -Exe dist\win-x64\BranchFox.exe

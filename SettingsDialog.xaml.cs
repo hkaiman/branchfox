@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Windows;
 using BranchFox.Services;
 using Microsoft.Win32;
@@ -20,8 +19,7 @@ public partial class SettingsDialog : Window
         CloneParentBox.Text = AppPaths.GetCloneParent();
         UpdateRecentState();
 
-        var version = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionText.Text = $"BranchFox {version?.ToString(3) ?? "1.4.0"}";
+        VersionText.Text = $"BranchFox {AppInfo.Version} · {AppInfo.Distribution}";
     }
 
     private void UpdateRecentState()

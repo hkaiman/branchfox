@@ -73,7 +73,7 @@ public partial class MainWindow : Window
                 view.Refresh();
             _wasActivated = true;
         };
-        Log.Info("BranchFox started");
+        Log.Info($"BranchFox {AppInfo.Version} started ({AppInfo.Distribution})");
     }
 
     private void RestoreTabs()
