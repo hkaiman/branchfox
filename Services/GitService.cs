@@ -171,6 +171,7 @@ public sealed class GitService : IDisposable
             {
                 Name = b.FriendlyName,
                 IsCurrent = b.IsCurrentRepositoryHead,
+                IsTracking = b.IsTracking,
                 TipSha = b.Tip?.Sha,
             })
             .ToList();
@@ -459,8 +460,86 @@ public sealed class GitService : IDisposable
         if (string.IsNullOrWhiteSpace(message))
             throw new InvalidOperationException("Commit message is required.");
 
+        if (repo.Info.CurrentOperation == CurrentOperation.Merge)
+        {
+            GitRunner.RunAsync(new[] { "commit", "-m", message.Trim() }, RepoPath).GetAwaiter().GetResult();
+            return;
+        }
+
         var sig = BuildSignature(repo);
         repo.Commit(message.Trim(), sig, sig);
+    }
+
+    public RepoOperation GetOperationState()
+    {
+        var repo = RequireRepo();
+        return repo.Info.CurrentOperation switch
+        {
+            CurrentOperation.Merge => RepoOperation.Merge,
+            CurrentOperation.Rebase => RepoOperation.Rebase,
+            CurrentOperation.RebaseMerge => RepoOperation.Rebase,
+            CurrentOperation.RebaseInteractive => RepoOperation.Rebase,
+            CurrentOperation.CherryPick => RepoOperation.CherryPick,
+            CurrentOperation.CherryPickSequence => RepoOperation.CherryPick,
+            CurrentOperation.Revert => RepoOperation.Revert,
+            CurrentOperation.RevertSequence => RepoOperation.Revert,
+            _ => RepoOperation.None,
+        };
+    }
+
+    public void RenameBranch(string oldName, string newName)
+    {
+        var repo = RequireRepo();
+        newName = newName.Trim();
+        if (newName.Length == 0)
+            throw new InvalidOperationException("Branch name is required.");
+        var branch = repo.Branches[oldName]
+            ?? throw new InvalidOperationException($"Branch '{oldName}' was not found.");
+        if (!string.Equals(oldName, newName, StringComparison.Ordinal) && repo.Branches[newName] != null)
+            throw new InvalidOperationException($"Branch '{newName}' already exists.");
+
+        try
+        {
+            repo.Branches.Rename(branch, newName);
+        }
+        catch (LibGit2SharpException ex)
+        {
+            throw new InvalidOperationException(ex.Message, ex);
+        }
+    }
+
+    public bool IsBranchMergedIntoHead(string branchName)
+    {
+        var repo = RequireRepo();
+        var branch = repo.Branches[branchName]
+            ?? throw new InvalidOperationException($"Branch '{branchName}' was not found.");
+        if (branch.Tip == null || repo.Head.Tip == null)
+            return true;
+        return repo.ObjectDatabase.FindMergeBase(repo.Head.Tip, branch.Tip)?.Sha == branch.Tip.Sha;
+    }
+
+    public void DeleteBranch(string name, bool force)
+    {
+        var repo = RequireRepo();
+        var branch = repo.Branches[name]
+            ?? throw new InvalidOperationException($"Branch '{name}' was not found.");
+        if (branch.IsCurrentRepositoryHead)
+            throw new InvalidOperationException("Cannot delete the checked-out branch.");
+
+        if (force)
+        {
+            GitRunner.RunAsync(new[] { "branch", "-D", name }, RepoPath).GetAwaiter().GetResult();
+            return;
+        }
+
+        try
+        {
+            repo.Branches.Remove(branch);
+        }
+        catch (LibGit2SharpException ex)
+        {
+            throw new InvalidOperationException(ex.Message, ex);
+        }
     }
 
     public void AmendCommit(string message)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,6 +22,7 @@ public partial class RepoView : UserControl
     private string _currentBranch = "";
     private string? _draftBeforeAmend;
     private bool _suppressAmend;
+    private RepoOperation _currentOperation = RepoOperation.None;
 
     private static readonly Brush SyncMuted = MakeBrush("#6E7A8C");
     private static readonly Brush SyncAhead = MakeBrush("#E3B341");
@@ -87,6 +89,7 @@ public partial class RepoView : UserControl
                 : "";
 
             UpdateSyncStatus(_git.GetSyncStatus());
+            UpdateOperationBanner();
             UpdateHeadActions();
             LoadRemotes();
             LoadTags();
@@ -120,6 +123,27 @@ public partial class RepoView : UserControl
     private void LoadTags() => TagsList.ItemsSource = _git.GetTags();
 
     private void LoadStashes() => StashesList.ItemsSource = _git.GetStashes();
+
+    private void UpdateOperationBanner()
+    {
+        var op = _git.GetOperationState();
+        _currentOperation = op;
+        if (op == RepoOperation.None)
+        {
+            OperationBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        OperationBanner.Visibility = Visibility.Visible;
+        OperationBannerText.Text = op switch
+        {
+            RepoOperation.Merge => "Merge in progress — resolve conflicts, stage the files, then press Commit.",
+            RepoOperation.Rebase => "Rebase in progress — resolve conflicts, stage the files, then Continue (or Abort).",
+            RepoOperation.CherryPick => "Cherry-pick in progress — resolve conflicts, stage the files, then Continue (or Abort).",
+            _ => "Revert in progress — resolve conflicts, stage the files, then Continue (or Abort).",
+        };
+        OperationContinueButton.Visibility = op == RepoOperation.Merge ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void UpdateHeadActions()
     {
@@ -256,6 +280,15 @@ public partial class RepoView : UserControl
         }
         catch (Exception ex)
         {
+            try
+            {
+                _git.RefreshRepository();
+                ReloadAll();
+                ClearDiff();
+            }
+            catch
+            {
+            }
             SetOperationText("", OpDone);
             ShowError(ex);
         }
@@ -1045,6 +1078,286 @@ public partial class RepoView : UserControl
         {
             _git.CreateBranch(name);
             ReloadAll();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void BranchMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContextMenu menu)
+            return;
+
+        var branch = BranchesList.SelectedItem as BranchInfo;
+        var hasSelection = branch != null;
+        var notCurrent = hasSelection && !branch!.IsCurrent;
+
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            item.IsEnabled = item.Name switch
+            {
+                "BranchCheckoutItem" => notCurrent,
+                "BranchMergeItem" => notCurrent,
+                "BranchRebaseItem" => notCurrent,
+                "BranchRenameItem" => hasSelection,
+                "BranchClearUpstreamItem" => hasSelection && branch!.IsTracking,
+                "BranchDeleteItem" => notCurrent,
+                _ => hasSelection,
+            };
+        }
+    }
+
+    private void BranchCheckout_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+            return;
+
+        try
+        {
+            _git.Checkout(branch.Name);
+            ReloadAll();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private async void BranchMerge_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+            return;
+
+        var confirm = MessageBox.Show(
+            OwnerWindow!,
+            $"Merge '{branch.Name}' into the current branch '{_currentBranch}'?",
+            "Merge branch",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        await RunGitCommandAsync("Merging…", new[] { "merge", "--no-edit", branch.Name }, $"Merged '{branch.Name}'");
+    }
+
+    private async void BranchRebase_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+            return;
+
+        var confirm = MessageBox.Show(
+            OwnerWindow!,
+            $"Rebase '{_currentBranch}' onto '{branch.Name}'?\n\nThis rewrites commits on '{_currentBranch}'.",
+            "Rebase branch",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        await RunGitCommandAsync("Rebasing…", new[] { "rebase", branch.Name }, $"Rebased onto '{branch.Name}'");
+    }
+
+    private void BranchRename_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch)
+            return;
+
+        var owner = OwnerWindow;
+        if (owner == null)
+            return;
+
+        var newName = Prompt.Show(owner, "Rename branch", $"New name for '{branch.Name}':");
+        if (string.IsNullOrWhiteSpace(newName) || string.Equals(newName.Trim(), branch.Name, StringComparison.Ordinal))
+            return;
+
+        try
+        {
+            _git.RenameBranch(branch.Name, newName.Trim());
+            ReloadAll();
+            ShowOperationDone($"Renamed '{branch.Name}' to '{newName.Trim()}'");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private async void BranchClearUpstream_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch || !branch.IsTracking)
+            return;
+
+        await RunGitCommandAsync(
+            "Clearing upstream…",
+            new[] { "branch", "--unset-upstream", branch.Name },
+            $"Cleared upstream for '{branch.Name}'");
+    }
+
+    private void BranchDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+            return;
+
+        bool merged;
+        try
+        {
+            merged = _git.IsBranchMergedIntoHead(branch.Name);
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+            return;
+        }
+
+        var message = merged
+            ? $"Delete branch '{branch.Name}'?"
+            : $"Branch '{branch.Name}' has commits that are not merged into '{_currentBranch}'.\n\nDelete it anyway? Its commits will be removed.";
+        var confirm = MessageBox.Show(OwnerWindow!, message, "Delete branch", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        try
+        {
+            _git.DeleteBranch(branch.Name, force: !merged);
+            ReloadAll();
+            ShowOperationDone($"Deleted branch '{branch.Name}'");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private async void RemoteSetUpstream_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || RemoteBranchesList.SelectedItem is not RemoteBranchInfo info || _currentBranch.Length == 0)
+            return;
+
+        await RunGitCommandAsync(
+            "Setting upstream…",
+            new[] { "branch", $"--set-upstream-to={info.FriendlyName}", _currentBranch },
+            $"Upstream set to {info.FriendlyName}");
+    }
+
+    private async void CommitCherryPick_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || CommitsList.SelectedItem is not CommitNode commit)
+            return;
+
+        var confirm = MessageBox.Show(
+            OwnerWindow!,
+            $"Cherry-pick {commit.ShortSha} into '{_currentBranch}'?\n\n{commit.Summary}",
+            "Cherry-pick commit",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        await RunGitCommandAsync("Cherry-picking…", new[] { "cherry-pick", commit.Sha }, $"Cherry-picked {commit.ShortSha}");
+    }
+
+    private async void CommitRevert_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy || CommitsList.SelectedItem is not CommitNode commit)
+            return;
+
+        var confirm = MessageBox.Show(
+            OwnerWindow!,
+            $"Create a revert commit for {commit.ShortSha}?\n\n{commit.Summary}",
+            "Revert commit",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        await RunGitCommandAsync("Reverting…", new[] { "revert", "--no-edit", commit.Sha }, $"Reverted {commit.ShortSha}");
+    }
+
+    private async void OperationContinue_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy)
+            return;
+
+        if (_currentOperation == RepoOperation.Merge)
+        {
+            ShowOperationDone("Stage the resolved files and press Commit to finish the merge.");
+            return;
+        }
+
+        var args = _currentOperation switch
+        {
+            RepoOperation.Rebase => new[] { "rebase", "--continue" },
+            RepoOperation.CherryPick => new[] { "cherry-pick", "--continue" },
+            RepoOperation.Revert => new[] { "revert", "--continue" },
+            _ => null,
+        };
+        if (args == null)
+            return;
+
+        var label = _currentOperation switch
+        {
+            RepoOperation.Rebase => "Continuing rebase…",
+            RepoOperation.CherryPick => "Continuing cherry-pick…",
+            _ => "Continuing revert…",
+        };
+        await RunGitCommandAsync(label, args, "Operation continued");
+    }
+
+    private async void OperationAbort_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || _busy)
+            return;
+
+        var args = _currentOperation switch
+        {
+            RepoOperation.Merge => new[] { "merge", "--abort" },
+            RepoOperation.Rebase => new[] { "rebase", "--abort" },
+            RepoOperation.CherryPick => new[] { "cherry-pick", "--abort" },
+            RepoOperation.Revert => new[] { "revert", "--abort" },
+            _ => null,
+        };
+        if (args == null)
+            return;
+
+        var confirm = MessageBox.Show(OwnerWindow!, $"Abort the in-progress {_currentOperation.ToString().ToLowerInvariant()}?", "Abort operation", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.OK)
+            return;
+
+        await RunGitCommandAsync("Aborting…", args, $"{_currentOperation} aborted");
+    }
+
+    private void OpenFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (UnstagedList.SelectedItem is not FileChange change)
+            return;
+
+        var full = Path.Combine(RepoPath, change.Path);
+        if (!File.Exists(full))
+        {
+            ShowError(new InvalidOperationException("The file no longer exists on disk."));
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(full) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void ShowInFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (UnstagedList.SelectedItem is not FileChange change)
+            return;
+
+        var full = Path.Combine(RepoPath, change.Path);
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{full}\"") { UseShellExecute = true });
         }
         catch (Exception ex)
         {

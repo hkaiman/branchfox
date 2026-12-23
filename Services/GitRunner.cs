@@ -29,6 +29,9 @@ public static class GitRunner
             psi.ArgumentList.Add(arg);
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
         psi.Environment["LC_ALL"] = "C";
+        psi.Environment["GIT_EDITOR"] = "true";
+        psi.Environment["GIT_SEQUENCE_EDITOR"] = "true";
+        psi.Environment["GIT_MERGE_AUTOEDIT"] = "no";
 
         var bitbucketToken = BitbucketConfigStore.Token;
         if (!string.IsNullOrEmpty(bitbucketToken))
@@ -136,7 +139,7 @@ public static class GitRunner
             return "Repository not found or not accessible. Check the URL and your permissions.";
 
         if (Has("CONFLICT"))
-            return "The operation stopped because of a merge conflict. Resolve the conflicts in your editor, stage the files, then commit.";
+            return "Merge conflict: resolve the conflicted files (marked U) in your editor, stage them, then continue or commit.";
 
         if (Has("Could not resolve host") || Has("Failed to connect") || Has("unable to access"))
             return "Network error: could not reach the remote. Check your connection and the URL.";

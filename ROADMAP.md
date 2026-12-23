@@ -126,23 +126,33 @@ Verified with a scratch-repo integration test: discard tracked+untracked, amend 
 
 ---
 
-## Phase 4 — Branching, Merging & Conflicts
+## Phase 4 — Branching, Merging & Conflicts — complete
 
 **Goal:** Move beyond linear single-branch work.
 
 Scope:
 
-- [ ] Delete local branch (confirmation; show unmerged warning from LibGit2Sharp).
-- [ ] Rename branch; set/clear upstream from UI.
-- [ ] Merge selected branch into current; show result/conflicts clearly.
-- [ ] Rebase current branch onto selected branch (simple, non-interactive first).
-- [ ] Cherry-pick and revert selected commit.
-- [ ] Conflict state: detect conflicted files (already surfaced as `U`), guide the user to resolve externally (open in editor) and mark resolved / stage; optionally a basic built-in 2-way resolver later.
-- [ ] Refresh graph and status correctly after merges/rebases.
+- [x] Delete local branch from the branch context menu (confirmation; unmerged branches get an explicit warning and forced delete only after confirming).
+- [x] Rename branch from the branch context menu; set upstream via right-click on a remote branch ("Set as upstream for current branch"); clear upstream from the branch context menu when tracked.
+- [x] Merge selected branch into current (`git merge --no-edit`); success reloads the graph; conflicts appear as `U` files with an operation banner.
+- [x] Rebase current branch onto selected branch (non-interactive `git rebase`); conflicts show the banner with Continue / Abort.
+- [x] Cherry-pick and revert selected commit (right-click a commit; revert uses `--no-edit`); conflicts support Continue / Abort.
+- [x] Conflict workflow: conflicted files show `U`; unstaged-file context menu has Open file / Show in folder; double-click (or Stage All) stages resolved files (marks resolved); for merges press Commit (merge-aware commit via `git commit -m`, creates a 2-parent merge commit); rebase/cherry-pick/revert use the banner's Continue/Abort buttons.
+- [x] Operation banner in History showing in-progress Merge / Rebase / Cherry-pick / Revert with Continue (not for merge) and Abort (confirmed).
+- [x] Graph and status refresh correctly after merges/rebases/cherry-picks/reverts and after aborts; UI reloads on operation errors so conflict state is visible.
+- [ ] Built-in visual merge-conflict resolver (deferred; currently resolve in your editor and stage).
+
+Technical notes:
+
+- Branch merge/rebase/cherry-pick/revert/continue/abort and upstream changes run through the system `git` CLI via `GitRunner` (async with busy/progress/cancel and editor guards `GIT_EDITOR=true`, `GIT_SEQUENCE_EDITOR=true`, `GIT_MERGE_AUTOEDIT=no`).
+- `GitService`: `GetOperationState` (maps LibGit2Sharp `RepositoryInformation.CurrentOperation` to `RepoOperation`), `RenameBranch` (LibGit2Sharp), `IsBranchMergedIntoHead` (merge-base check), `DeleteBranch` (safe delete or `git branch -D` when confirmed), merge-aware `Commit` (`git commit -m` while MERGE_HEAD is present); `BranchInfo.IsTracking` drives "Clear upstream".
+- Context menus choose the item under the cursor via `PreviewMouseRightButtonDown` selection, and stay on ListBoxes (not resource styles) to avoid WPF connection-ID corruption.
 
 Done when:
 
 - A branch can be created, merged into main, conflict resolved, commit made, and pushed without CLI use.
+
+Verified with a scratch-repo integration test: conflicting merge → banner/Merge state → resolve + stage + Commit creates a 2-parent merge commit; rename/merge-check/delete; cherry-pick and revert; non-conflicting rebase; cherry-pick conflict → CherryPick state → abort; plus headless XAML load of `RepoView` + `MainWindow`.
 
 ---
 
@@ -205,9 +215,9 @@ Done when:
 | 1 | Clone, remotes, fetch/pull/push, auth via GCM | Complete |
 | 2 | Bitbucket Cloud connect + repo picker + clone | Complete |
 | 3 | Discard, amend, undo, stash, tags, commit details | Complete |
-| 4 | Branch delete/rename, merge, rebase, cherry-pick, conflicts | Next |
-| 5 | Search, blame, hunk/line staging, side-by-side, shortcuts | Planned |
+| 4 | Branch delete/rename, merge, rebase, cherry-pick, conflicts | Complete |
+| 5 | Search, blame, hunk/line staging, side-by-side, shortcuts | Next |
 | 6 | Tests, settings, file watching, logging, installer | Planned |
 | 7 | Extra providers, PRs, worktrees, interactive rebase | Ideas |
 
-**Immediate next step:** Phase 4 — branching beyond the basics: delete/rename branch, set upstream, merge, simple rebase, cherry-pick/revert, and conflict guidance.
+**Immediate next step:** Phase 5 — commit search/filter, file history, blame, hunk/line staging, side-by-side diff and hide-whitespace, keyboard shortcuts, and a large-repo performance pass.

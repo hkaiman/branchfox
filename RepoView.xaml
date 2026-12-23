@@ -49,7 +49,13 @@
                         <ListBox x:Name="RemoteBranchesList" MaxHeight="92" Background="Transparent" BorderThickness="0"
                                  ItemContainerStyle="{StaticResource ListRow}"
                                  MouseDoubleClick="RemoteBranchesList_MouseDoubleClick"
+                                 PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Set as upstream for current branch" Click="RemoteSetUpstream_Click"/>
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding FriendlyName}" Foreground="#9BA7B8" FontFamily="Consolas" FontSize="11" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="Double-click to checkout"/>
@@ -114,7 +120,18 @@
                     <ListBox x:Name="BranchesList" Background="Transparent" BorderThickness="0"
                              ItemContainerStyle="{StaticResource ListRow}"
                              MouseDoubleClick="BranchesList_MouseDoubleClick"
+                             PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ContextMenu>
+                            <ContextMenu Opened="BranchMenu_Opened">
+                                <MenuItem x:Name="BranchCheckoutItem" Header="Checkout" Click="BranchCheckout_Click"/>
+                                <MenuItem x:Name="BranchMergeItem" Header="Merge into current branch" Click="BranchMerge_Click"/>
+                                <MenuItem x:Name="BranchRebaseItem" Header="Rebase current onto this branch" Click="BranchRebase_Click"/>
+                                <MenuItem x:Name="BranchRenameItem" Header="Rename branch…" Click="BranchRename_Click"/>
+                                <MenuItem x:Name="BranchClearUpstreamItem" Header="Clear upstream" Click="BranchClearUpstream_Click"/>
+                                <MenuItem x:Name="BranchDeleteItem" Header="Delete branch" Click="BranchDelete_Click"/>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <DockPanel>
@@ -153,6 +170,7 @@
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="36"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
@@ -175,13 +193,29 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
-                        <Grid Grid.Row="1">
+                        <Border x:Name="OperationBanner" Grid.Row="1" Visibility="Collapsed" Background="#2A2010" BorderBrush="#4A3A17" BorderThickness="0,0,0,1">
+                            <DockPanel Margin="12,5">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="OperationContinueButton" Content="Continue" Click="OperationContinue_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="0,0,4,0"/>
+                                    <Button x:Name="OperationAbortButton" Content="Abort" Click="OperationAbort_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11"/>
+                                </StackPanel>
+                                <TextBlock x:Name="OperationBannerText" Text="" Foreground="#E3B341" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                            </DockPanel>
+                        </Border>
+                        <Grid Grid.Row="2">
                             <ListBox x:Name="CommitsList" Background="Transparent" BorderThickness="0"
                                      ItemContainerStyle="{StaticResource CommitRow}"
                                      SelectionChanged="CommitsList_SelectionChanged"
+                                     PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      VirtualizingPanel.IsVirtualizing="True"
                                      VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Cherry-pick commit" Click="CommitCherryPick_Click"/>
+                                        <MenuItem Header="Revert commit" Click="CommitRevert_Click"/>
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Height="28">
@@ -206,7 +240,7 @@
                             </ListBox>
                             <TextBlock x:Name="EmptyHistoryText" Text="Open a repository to get started" Foreground="{StaticResource TextMuted}" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
                         </Grid>
-                        <Button x:Name="LoadMoreButton" Grid.Row="2" Content="Load more commits" Click="LoadMore_Click" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" Margin="0,4,0,6" Visibility="Collapsed"/>
+                        <Button x:Name="LoadMoreButton" Grid.Row="3" Content="Load more commits" Click="LoadMore_Click" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" Margin="0,4,0,6" Visibility="Collapsed"/>
                     </Grid>
                 </Border>
 
@@ -257,6 +291,8 @@
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ContextMenu>
                                     <ContextMenu>
+                                        <MenuItem Header="Open file" Click="OpenFile_Click"/>
+                                        <MenuItem Header="Show in folder" Click="ShowInFolder_Click"/>
                                         <MenuItem Header="Stash this file" Click="StashFile_Click"/>
                                         <MenuItem Header="Discard changes" Click="DiscardChange_Click"/>
                                     </ContextMenu>

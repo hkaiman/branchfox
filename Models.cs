@@ -6,7 +6,17 @@ public sealed class BranchInfo
 {
     public string Name { get; init; } = "";
     public bool IsCurrent { get; init; }
+    public bool IsTracking { get; init; }
     public string? TipSha { get; init; }
+}
+
+public enum RepoOperation
+{
+    None,
+    Merge,
+    Rebase,
+    CherryPick,
+    Revert,
 }
 
 public sealed class CommitNode
