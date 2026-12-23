@@ -297,6 +297,12 @@ Final polish for the lightweight scope:
 
 Remaining backlog is explicitly deferred (not blocking settlement): light/system theme + high contrast; sidebar section consolidation; PR in-app diff/comments/merge; operation-history undo/redo; multi-window + Mica/Fluent title bar; AI commit messages; large-diff paging; collapsible unchanged context; compiling the Inno Setup installer; 50k-commit benchmark.
 
+## UI polish — v1.1.0
+
+- [x] Fetch/Pull/Push moved to the left of the History header (next to History count), each with an icon; right side keeps "On branch" + ahead/behind status.
+- [x] Toast notifications (bottom-right overlay in each repo view): blue info while an operation starts, green check on success ("Fetch complete · ↓2" / "· in sync" / "· no upstream configured"), red failure notice, auto-dismiss (4–5 s); plus the existing status-bar text and error dialog.
+- [x] SourceTree-style iconography (Segoe MDL2 Assets glyphs): toolbar Settings/Refresh/Hosting/Clone/Open Repo, History header + Fetch/Pull/Push, sidebar Branches/Stashes/Tags/Remotes headers.
+
 ## Summary
 
 | Phase | Outcome | Status |
@@ -314,6 +320,7 @@ Remaining backlog is explicitly deferred (not blocking settlement): light/system
 | P2 slice | Submodule manager (status, init/update) | Complete (v0.8.0) |
 | P2 slice | Pull requests list + open in browser (GitHub/GitLab/Bitbucket) | Complete (v0.9.0) |
 | Polish | GPG signing option, LFS pointer placeholder, settled docs | Complete (v1.0.0) |
+| UI polish | Sync buttons left + icons, operation toasts, SourceTree-style icons | Complete (v1.1.0) |
 | 7+ | PR review, submodules/LFS/signing, interactive rebase, multi-window, light theme, conflict resolver | Deferred |
 
 **Current backlog (not scheduled):** PR review across hosts, submodules / Git LFS / GPG signing, interactive rebase UI, multi-window + drag-reorder tabs, built-in conflict resolver, light theme, 50k-commit benchmark, compiling the Inno Setup installer, AI-assisted commit messages.

@@ -19,6 +19,7 @@ public partial class RepoView : UserControl
     private bool _busy;
     private CancellationTokenSource? _opCts;
     private DispatcherTimer? _clearOperationTimer;
+    private DispatcherTimer? _toastTimer;
     private int _commitLimit = 400;
     private string _currentBranch = "";
     private string? _draftBeforeAmend;
@@ -204,6 +205,8 @@ public partial class RepoView : UserControl
     public void Dispose()
     {
         _clearOperationTimer?.Stop();
+        _toastTimer?.Stop();
+        _toastTimer = null;
         _watchTimer?.Stop();
         _watchTimer = null;
         _filterTimer?.Stop();
@@ -502,6 +505,46 @@ public partial class RepoView : UserControl
         StatusOperationText.Foreground = brush;
     }
 
+    private void ShowToast(string message, bool success = true, bool info = false)
+    {
+        if (ToastBorder == null || ToastText == null)
+            return;
+
+        ToastText.Text = message;
+        if (info)
+        {
+            ToastBorder.Background = MakeBrush("#152A47");
+            ToastBorder.BorderBrush = MakeBrush("#2A4A73");
+            ToastIcon.Text = "i";
+            ToastIcon.Foreground = MakeBrush("#79C0FF");
+        }
+        else if (success)
+        {
+            ToastBorder.Background = MakeBrush("#12261E");
+            ToastBorder.BorderBrush = MakeBrush("#1F5A32");
+            ToastIcon.Text = "✓";
+            ToastIcon.Foreground = MakeBrush("#7EE787");
+        }
+        else
+        {
+            ToastBorder.Background = MakeBrush("#3A1618");
+            ToastBorder.BorderBrush = MakeBrush("#6B2A2E");
+            ToastIcon.Text = "!";
+            ToastIcon.Foreground = MakeBrush("#FFA198");
+        }
+
+        ToastBorder.Visibility = Visibility.Visible;
+        _toastTimer?.Stop();
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(success ? 5 : 4) };
+        _toastTimer.Tick += (_, _) =>
+        {
+            _toastTimer?.Stop();
+            _toastTimer = null;
+            ToastBorder.Visibility = Visibility.Collapsed;
+        };
+        _toastTimer.Start();
+    }
+
     private void StopClearTimer()
     {
         _clearOperationTimer?.Stop();
@@ -538,6 +581,7 @@ public partial class RepoView : UserControl
         StopClearTimer();
         _opCts = new CancellationTokenSource();
         SetOperationText(label, OpRunning);
+        ShowToast(label, info: true);
         CancelOperationButton.Visibility = Visibility.Visible;
         SetSyncButtonsEnabled(false);
 
@@ -556,10 +600,17 @@ public partial class RepoView : UserControl
         try
         {
             await op(progress, _opCts.Token);
-        _git.RefreshRepository();
-        ReloadAll();
-        ClearDiff();
-        ShowOperationDone(successMessage);
+            _git.RefreshRepository();
+            ReloadAll();
+            ClearDiff();
+            var toast = successMessage;
+            if (toast.StartsWith("Fetch", StringComparison.OrdinalIgnoreCase))
+            {
+                var sync = SyncStatusText.Text.Trim();
+                toast += string.IsNullOrEmpty(sync) ? " · no upstream configured" : $" · {sync}";
+            }
+            ShowOperationDone(toast);
+            ShowToast(toast, success: true);
         }
         catch (OperationCanceledException)
         {
@@ -572,6 +623,7 @@ public partial class RepoView : UserControl
             {
             }
             ShowOperationDone("Cancelled");
+            ShowToast("Operation cancelled", info: true);
         }
         catch (Exception ex)
         {
@@ -585,6 +637,7 @@ public partial class RepoView : UserControl
             {
             }
             SetOperationText("", OpDone);
+            ShowToast("Operation failed — see the error dialog", success: false);
             ShowError(ex);
         }
         finally

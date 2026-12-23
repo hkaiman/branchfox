@@ -25,7 +25,10 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <DockPanel Height="36" Margin="12,0,8,0">
-                            <TextBlock Text="Branches" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE839;" Style="{StaticResource Glyph}" Foreground="#8B96A8"/>
+                                <TextBlock Text="Branches" Style="{StaticResource Label}"/>
+                            </StackPanel>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <Button x:Name="ToolsButton" Content="Tools ▾" Click="Tools_Click" Style="{StaticResource LinkButton}" Margin="0,0,6,0" ToolTip="Worktrees, submodules…"/>
                                 <Button Content="+ New" Click="NewBranch_Click" Style="{StaticResource LinkButton}" ToolTip="Create a branch at HEAD"/>
@@ -54,7 +57,10 @@
                         <Border Height="1" Background="{StaticResource Line}" Margin="0,2,0,0"/>
                         <DockPanel Height="28" Margin="12,2,8,0">
                             <Button x:Name="RemotesToggle" Content="▾" Click="RemotesToggle_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" DockPanel.Dock="Left" Padding="0,0,5,0" ToolTip="Collapse / expand remotes"/>
-                            <TextBlock x:Name="RemotesHeaderText" Text="Remotes" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE774;" Style="{StaticResource Glyph}" FontSize="11" Foreground="#8B96A8"/>
+                                <TextBlock x:Name="RemotesHeaderText" Text="Remotes" Style="{StaticResource Label}"/>
+                            </StackPanel>
                             <Button Content="+ Remote" Click="AddRemote_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Add a remote or edit an existing one"/>
                         </DockPanel>
                         <StackPanel x:Name="RemotesLists">
@@ -92,7 +98,10 @@
                         <Border Height="1" Background="{StaticResource Line}" Margin="0,2,0,0"/>
                         <DockPanel Height="28" Margin="12,2,8,0">
                             <Button x:Name="TagsToggle" Content="▾" Click="TagsToggle_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" DockPanel.Dock="Left" Padding="0,0,5,0" ToolTip="Collapse / expand tags"/>
-                            <TextBlock x:Name="TagsHeaderText" Text="Tags" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE8EC;" Style="{StaticResource Glyph}" FontSize="11" Foreground="#8B96A8"/>
+                                <TextBlock x:Name="TagsHeaderText" Text="Tags" Style="{StaticResource Label}"/>
+                            </StackPanel>
                             <Button Content="+ Tag" Click="AddTag_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Tag the selected commit (or HEAD)"/>
                         </DockPanel>
                         <StackPanel x:Name="TagsLists">
@@ -120,7 +129,10 @@
                         <Border Height="1" Background="{StaticResource Line}" Margin="0,2,0,0"/>
                         <DockPanel Height="28" Margin="12,2,8,0">
                             <Button x:Name="StashesToggle" Content="▾" Click="StashesToggle_Click" Style="{StaticResource LinkButton}" Foreground="#8B96A8" DockPanel.Dock="Left" Padding="0,0,5,0" ToolTip="Collapse / expand stashes"/>
-                            <TextBlock x:Name="StashesHeaderText" Text="Stashes" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE7B8;" Style="{StaticResource Glyph}" FontSize="11" Foreground="#8B96A8"/>
+                                <TextBlock x:Name="StashesHeaderText" Text="Stashes" Style="{StaticResource Label}"/>
+                            </StackPanel>
                             <Button Content="Stash All" Click="StashAll_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Stash all local changes including untracked files"/>
                         </DockPanel>
                         <StackPanel x:Name="StashesLists">
@@ -212,8 +224,27 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE81C;" Style="{StaticResource Glyph}" Foreground="#8B96A8"/>
                                     <TextBlock Text="History" Style="{StaticResource Label}"/>
                                     <TextBlock x:Name="HistoryHeader" Text="(0)" Style="{StaticResource Label}" Margin="6,0,0,0" FontWeight="Normal" Foreground="{StaticResource TextMuted}"/>
+                                    <Button x:Name="FetchButton" Click="Fetch_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="14,0,0,0" ToolTip="Fetch from remotes">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE895;" Style="{StaticResource Glyph}" FontSize="11"/>
+                                            <TextBlock Text="Fetch"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="PullButton" Click="Pull_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="4,0,0,0" ToolTip="Pull (fast-forward only)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE896;" Style="{StaticResource Glyph}" FontSize="11"/>
+                                            <TextBlock Text="Pull"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="PushButton" Click="Push_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="4,0,0,0" ToolTip="Push current branch">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE898;" Style="{StaticResource Glyph}" FontSize="11"/>
+                                            <TextBlock Text="Push"/>
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
                                 <Grid Grid.Column="1" VerticalAlignment="Center" Margin="16,0,12,0">
                                     <TextBox x:Name="FilterBox" Style="{StaticResource InputBox}" Height="24" Padding="7,2" FontSize="11.5" TextChanged="CommitFilter_TextChanged"/>
@@ -233,9 +264,6 @@
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock x:Name="RepoSummaryText" Text="" Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="SyncStatusText" Text="" Foreground="#8B96A8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Commits ahead / behind upstream"/>
-                                    <Button x:Name="FetchButton" Content="Fetch" Click="Fetch_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="12,0,0,0"/>
-                                    <Button x:Name="PullButton" Content="Pull" Click="Pull_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="4,0,0,0"/>
-                                    <Button x:Name="PushButton" Content="Push" Click="Push_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="4,0,0,0"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -666,6 +694,16 @@
                 </Grid>
             </Grid>
         </Grid>
+
+        <!-- Toast notification -->
+        <Border x:Name="ToastBorder" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,30"
+                Background="#12261E" BorderBrush="#1F5A32" BorderThickness="1" CornerRadius="8" Padding="12,8"
+                Visibility="Collapsed" Panel.ZIndex="30" IsHitTestVisible="False" MaxWidth="440">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="ToastIcon" Text="✓" FontSize="13" FontWeight="Bold" Foreground="#7EE787" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock x:Name="ToastText" Text="" Foreground="#E6EDF3" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
 
         <!-- Status bar -->
         <Border Grid.Row="1" Background="#0B0E14" BorderBrush="#1C2330" BorderThickness="0,1,0,0">
