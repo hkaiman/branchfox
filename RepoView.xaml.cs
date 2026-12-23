@@ -35,6 +35,8 @@ public partial class RepoView : UserControl
     private bool _hideWhitespace;
     private FileSystemWatcher? _watcher;
     private DispatcherTimer? _watchTimer;
+    private List<BranchInfo> _branches = new();
+    private int _splitChangeCursor = -1;
 
     private static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".tif", ".tiff" };
 
@@ -220,8 +222,8 @@ public partial class RepoView : UserControl
         try
         {
             var branches = _git.GetBranches();
-            BranchesList.ItemsSource = branches;
-            BranchesList.SelectedItem = branches.FirstOrDefault(b => b.IsCurrent);
+            _branches = branches;
+            ApplyBranchFilter();
             var current = branches.FirstOrDefault(b => b.IsCurrent);
             _currentBranch = current?.Name ?? "";
             RepoSummaryText.Text = current != null ? $"On {current.Name}" : "";
@@ -255,7 +257,38 @@ public partial class RepoView : UserControl
         StagedHeader.Text = $"Staged ({_staged.Count})";
         UnstagedHeader.Text = $"Unstaged ({_unstaged.Count})";
         StatusChangesText.Text = $"{_staged.Count} staged · {_unstaged.Count} unstaged";
+        UpdateCommitButtonLabel();
     }
+
+    private void BranchFilter_TextChanged(object sender, TextChangedEventArgs e) => ApplyBranchFilter();
+
+    private void ApplyBranchFilter()
+    {
+        if (BranchesList == null)
+            return;
+
+        var query = BranchFilterBox?.Text.Trim() ?? "";
+        var filtered = query.Length == 0
+            ? _branches
+            : _branches.Where(b => b.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        BranchesList.ItemsSource = filtered;
+        var current = filtered.FirstOrDefault(b => b.IsCurrent) ?? filtered.FirstOrDefault();
+        if (current != null)
+            BranchesList.SelectedItem = current;
+    }
+
+    private static void ToggleSection(Button toggle, FrameworkElement lists)
+    {
+        var collapse = lists.Visibility == Visibility.Visible;
+        lists.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
+        toggle.Content = collapse ? "▸" : "▾";
+    }
+
+    private void RemotesToggle_Click(object sender, RoutedEventArgs e) => ToggleSection(RemotesToggle, RemotesLists);
+
+    private void TagsToggle_Click(object sender, RoutedEventArgs e) => ToggleSection(TagsToggle, TagsLists);
+
+    private void StashesToggle_Click(object sender, RoutedEventArgs e) => ToggleSection(StashesToggle, StashesLists);
 
     private void CommitFilter_TextChanged(object sender, TextChangedEventArgs e)
     {
@@ -344,13 +377,25 @@ public partial class RepoView : UserControl
 
     private void LoadRemotes()
     {
-        RemotesList.ItemsSource = _git.GetRemotes();
+        var remotes = _git.GetRemotes();
+        RemotesList.ItemsSource = remotes;
         RemoteBranchesList.ItemsSource = _git.GetRemoteBranches();
+        RemotesHeaderText.Text = $"Remotes ({remotes.Count})";
     }
 
-    private void LoadTags() => TagsList.ItemsSource = _git.GetTags();
+    private void LoadTags()
+    {
+        var tags = _git.GetTags();
+        TagsList.ItemsSource = tags;
+        TagsHeaderText.Text = $"Tags ({tags.Count})";
+    }
 
-    private void LoadStashes() => StashesList.ItemsSource = _git.GetStashes();
+    private void LoadStashes()
+    {
+        var stashes = _git.GetStashes();
+        StashesList.ItemsSource = stashes;
+        StashesHeaderText.Text = $"Stashes ({stashes.Count})";
+    }
 
     private void UpdateOperationBanner()
     {
@@ -397,9 +442,20 @@ public partial class RepoView : UserControl
     private void UpdateCommitButtonLabel()
     {
         if (AmendCheckBox.IsChecked == true)
+        {
             CommitButton.Content = "Amend commit";
+            return;
+        }
+
+        if (_staged.Count > 0)
+        {
+            var branch = _currentBranch.Length > 0 ? _currentBranch : "repository";
+            CommitButton.Content = $"Commit {_staged.Count} file{(_staged.Count == 1 ? "" : "s")} to {branch}";
+        }
         else
+        {
             CommitButton.Content = _currentBranch.Length > 0 ? $"Commit to {_currentBranch}" : "Commit";
+        }
     }
 
     private void UpdateSyncStatus(SyncStatus sync)
@@ -1734,7 +1790,7 @@ public partial class RepoView : UserControl
         DiffHeaderText.Text = header;
         DiffList.ItemsSource = null;
         SplitList.ItemsSource = null;
-        DiffScroll.Visibility = Visibility.Collapsed;
+        DiffList.Visibility = Visibility.Collapsed;
         SplitScroll.Visibility = Visibility.Collapsed;
         ImageOld.Source = oldImage;
         ImageNew.Source = newImage;
@@ -1757,58 +1813,107 @@ public partial class RepoView : UserControl
 
     private void RenderDiff()
     {
+        ImageDiffPanel.Visibility = Visibility.Collapsed;
+        ImageOld.Source = null;
+        ImageNew.Source = null;
+        _splitChangeCursor = -1;
+
+        var isBinary = _lastPatch != null &&
+                       (_lastPatch.Contains("Binary files ", StringComparison.Ordinal) ||
+                        _lastPatch.Contains("GIT binary patch", StringComparison.Ordinal));
+        if (isBinary)
+        {
+            DiffList.ItemsSource = null;
+            SplitList.ItemsSource = null;
+            DiffList.Visibility = Visibility.Collapsed;
+            SplitScroll.Visibility = Visibility.Collapsed;
+            EmptyDiffText.Visibility = Visibility.Visible;
+            EmptyDiffText.Text = "Binary file — no textual diff available.";
+            return;
+        }
+
         var lines = DiffParser.Parse(_lastPatch, _hideWhitespace ? DiffActionMode.None : _shownDiffMode);
         if (_hideWhitespace)
             lines = DiffParser.HideWhitespaceOnlyChanges(lines);
 
-        ImageDiffPanel.Visibility = Visibility.Collapsed;
-        ImageOld.Source = null;
-        ImageNew.Source = null;
-
         if (_splitView)
         {
-            DiffScroll.Visibility = Visibility.Collapsed;
+            DiffList.Visibility = Visibility.Collapsed;
             SplitScroll.Visibility = Visibility.Visible;
             SplitList.ItemsSource = lines.Count > 0 ? DiffParser.ToSplitRows(lines) : null;
         }
         else
         {
             SplitScroll.Visibility = Visibility.Collapsed;
-            DiffScroll.Visibility = Visibility.Visible;
+            DiffList.Visibility = Visibility.Visible;
             DiffList.ItemsSource = lines;
         }
 
         EmptyDiffText.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyDiffText.Text = _lastPatch == null ? "Select a file or commit to view its diff" : "No textual diff available.";
-        DiffScroll.ScrollToVerticalOffset(0);
-        DiffScroll.ScrollToHorizontalOffset(0);
+        Dispatcher.BeginInvoke(new Action(ResetDiffScroll), DispatcherPriority.Background);
+    }
+
+    private void ResetDiffScroll()
+    {
+        var scroll = FindScrollViewer(DiffList);
+        scroll?.ScrollToVerticalOffset(0);
+        scroll?.ScrollToHorizontalOffset(0);
         SplitScroll.ScrollToVerticalOffset(0);
         SplitScroll.ScrollToHorizontalOffset(0);
     }
 
-    private void DiffLine_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
     {
-        _contextDiffLine = null;
-        var current = e.OriginalSource as DependencyObject;
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer viewer)
+                return viewer;
+            var nested = FindScrollViewer(child);
+            if (nested != null)
+                return nested;
+        }
+        return null;
+    }
+
+    private static DiffLine? FindDiffLine(object? source)
+    {
+        var current = source as DependencyObject;
         while (current != null)
         {
             if (current is FrameworkElement { DataContext: DiffLine line })
-            {
-                _contextDiffLine = line;
-                break;
-            }
+                return line;
             current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
                 ? VisualTreeHelper.GetParent(current)
                 : LogicalTreeHelper.GetParent(current);
         }
+        return null;
     }
+
+    private void DiffLine_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _contextDiffLine = FindDiffLine(e.OriginalSource);
+        if (_contextDiffLine != null && !DiffList.SelectedItems.Contains(_contextDiffLine))
+            DiffList.SelectedItem = _contextDiffLine;
+    }
+
+    private static bool IsStageableLine(DiffLine line) =>
+        line.Kind is "add" or "remove" && line.HunkIndex >= 0 && line.BodyIndex >= 0;
+
+    private List<DiffLine> GetStageableSelectedLines() =>
+        DiffList.SelectedItems.OfType<DiffLine>().Where(IsStageableLine).ToList();
 
     private void DiffMenu_Opened(object sender, RoutedEventArgs e)
     {
-        StageLineMenuItem.IsEnabled = !_hideWhitespace &&
-                                      _shownDiffMode == DiffActionMode.StageUnstaged &&
-                                      _contextDiffLine is { HunkIndex: >= 0, BodyIndex: >= 0 } line &&
-                                      (line.Kind == "add" || line.Kind == "remove");
+        var selected = GetStageableSelectedLines();
+        var sameHunk = selected.Count > 0 && selected.Select(l => l.HunkIndex).Distinct().Count() == 1;
+        var canStage = !_hideWhitespace && _shownDiffMode == DiffActionMode.StageUnstaged && sameHunk;
+        StageLineMenuItem.IsEnabled = canStage;
+        StageLineMenuItem.Header = selected.Count > 1 ? "Stage selected lines" : "Stage line";
+        DiscardHunkMenuItem.IsEnabled = !_hideWhitespace && _shownDiffMode == DiffActionMode.StageUnstaged &&
+                                        _contextDiffLine is { Kind: "hunk", HunkIndex: >= 0 } && !canStage;
     }
 
     private void DiffHunkAction_Click(object sender, RoutedEventArgs e)
@@ -1835,20 +1940,88 @@ public partial class RepoView : UserControl
 
     private void DiffStageLine_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _hideWhitespace || _shownDiffMode != DiffActionMode.StageUnstaged ||
-            string.IsNullOrEmpty(_shownFilePath) || _contextDiffLine is not DiffLine line)
+        if (_busy || _hideWhitespace || _shownDiffMode != DiffActionMode.StageUnstaged || string.IsNullOrEmpty(_shownFilePath))
             return;
-        if (line.HunkIndex < 0 || line.BodyIndex < 0 || (line.Kind != "add" && line.Kind != "remove"))
+
+        var lines = GetStageableSelectedLines();
+        if (lines.Count == 0 && _contextDiffLine is { } context && IsStageableLine(context))
+            lines = new List<DiffLine> { context };
+        if (lines.Count == 0)
             return;
+        if (lines.Select(l => l.HunkIndex).Distinct().Count() > 1)
+        {
+            ShowError(new InvalidOperationException("Select lines within a single hunk."));
+            return;
+        }
 
         try
         {
-            _git.StageLine(_shownFilePath, line.HunkIndex, line.BodyIndex);
+            _git.StageLines(_shownFilePath, lines[0].HunkIndex, lines.Select(l => l.BodyIndex));
             AfterPatchChange();
         }
         catch (Exception ex)
         {
             ShowError(ex);
+        }
+    }
+
+    private void DiscardHunk_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _hideWhitespace || _shownDiffMode != DiffActionMode.StageUnstaged ||
+            string.IsNullOrEmpty(_shownFilePath) || _contextDiffLine is not { Kind: "hunk", HunkIndex: >= 0 } hunk)
+            return;
+
+        if (!ConfirmAction($"Discard this hunk?\n\n{hunk.Text}\n\nThe changes in these lines will be lost and cannot be undone.", "Discard hunk"))
+            return;
+
+        try
+        {
+            _git.DiscardHunk(_shownFilePath, hunk.HunkIndex);
+            AfterPatchChange();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    public void CommandNextChange(bool previous)
+    {
+        if (_splitView)
+        {
+            if (SplitList.ItemsSource is not List<SplitRow> rows || rows.Count == 0)
+                return;
+            var indices = Enumerable.Range(0, rows.Count)
+                .Where(i => !rows[i].IsFull && (rows[i].LeftKind == "remove" || rows[i].RightKind == "add"))
+                .ToList();
+            if (indices.Count == 0)
+                return;
+            _splitChangeCursor = previous
+                ? (_splitChangeCursor <= 0 ? indices.Count - 1 : _splitChangeCursor - 1)
+                : (_splitChangeCursor + 1 >= indices.Count ? 0 : _splitChangeCursor + 1);
+            var target = indices[_splitChangeCursor];
+            if (SplitList.ItemContainerGenerator.ContainerFromIndex(target) is FrameworkElement element)
+                element.BringIntoView();
+            else
+                SplitScroll.ScrollToVerticalOffset(Math.Max(0, target * 19 - 60));
+            ShowOperationDone($"Change {_splitChangeCursor + 1} / {indices.Count}");
+        }
+        else
+        {
+            if (DiffList.ItemsSource is not List<DiffLine> lines || lines.Count == 0)
+                return;
+            var indices = Enumerable.Range(0, lines.Count).Where(i => lines[i].Kind is "add" or "remove").ToList();
+            if (indices.Count == 0)
+                return;
+            var current = DiffList.SelectedIndex;
+            int target;
+            if (!previous)
+                target = indices.FirstOrDefault(i => i > current, indices[0]);
+            else
+                target = indices.LastOrDefault(i => i < current, indices[^1]);
+            DiffList.SelectedIndex = target;
+            DiffList.ScrollIntoView(DiffList.Items[target]);
+            ShowOperationDone($"Change {indices.IndexOf(target) + 1} / {indices.Count}");
         }
     }
 
@@ -1905,7 +2078,7 @@ public partial class RepoView : UserControl
         DiffList.ItemsSource = null;
         SplitList.ItemsSource = null;
         SplitScroll.Visibility = Visibility.Collapsed;
-        DiffScroll.Visibility = Visibility.Visible;
+        DiffList.Visibility = Visibility.Visible;
         ImageDiffPanel.Visibility = Visibility.Collapsed;
         ImageOld.Source = null;
         ImageNew.Source = null;

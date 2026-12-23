@@ -27,6 +27,12 @@ public partial class MainWindow : Window
         public Action Run { get; init; } = () => { };
     }
 
+    private sealed class ShortcutItem
+    {
+        public string Action { get; init; } = "";
+        public string Keys { get; init; } = "";
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -209,6 +215,34 @@ public partial class MainWindow : Window
             }
         }
 
+        if (ShortcutsOverlay.Visibility == Visibility.Visible)
+        {
+            if (key == Key.Escape || key == Key.OemQuestion)
+            {
+                CloseShortcuts();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (key == Key.F7)
+        {
+            if (ActiveView() is { } diffView)
+            {
+                diffView.CommandNextChange(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (key == Key.OemQuestion && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control) &&
+            Keyboard.FocusedElement is not TextBox && Keyboard.FocusedElement is not PasswordBox)
+        {
+            OpenShortcuts();
+            e.Handled = true;
+            return;
+        }
+
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         if (!ctrl)
             return;
@@ -235,6 +269,34 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OpenShortcuts()
+    {
+        ShortcutsList.ItemsSource = new List<ShortcutItem>
+        {
+            new() { Action = "Command palette", Keys = "Ctrl+K" },
+            new() { Action = "Open repository", Keys = "Ctrl+O" },
+            new() { Action = "Refresh active repository", Keys = "Ctrl+R" },
+            new() { Action = "Search commits", Keys = "Ctrl+F" },
+            new() { Action = "Commit (in message box)", Keys = "Ctrl+Enter" },
+            new() { Action = "Next / previous change in diff", Keys = "F7 / Shift+F7" },
+            new() { Action = "New branch, fetch, pull, push, stage all, stash, worktrees…", Keys = "Ctrl+K" },
+            new() { Action = "This shortcut sheet", Keys = "?" },
+            new() { Action = "Close palette / filter / dialog", Keys = "Esc" },
+        };
+        ShortcutsOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void CloseShortcuts()
+    {
+        ShortcutsOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShortcutsOverlay_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, ShortcutsOverlay))
+            CloseShortcuts();
+    }
+
     private void OpenPalette()
     {
         if (PaletteOverlay.Visibility == Visibility.Visible)
@@ -242,10 +304,11 @@ public partial class MainWindow : Window
 
         var commands = new List<PaletteCommand>
         {
-            new() { Title = "Open Repository…", Run = () => OpenRepo_Click(this, new RoutedEventArgs()) },
+            new() { Title = "Open Repository…", Shortcut = "Ctrl+O", Run = () => OpenRepo_Click(this, new RoutedEventArgs()) },
             new() { Title = "Clone Repository…", Run = () => Clone_Click(this, new RoutedEventArgs()) },
             new() { Title = "Open from Hosting (Bitbucket / GitHub / GitLab)…", Run = () => Bitbucket_Click(this, new RoutedEventArgs()) },
             new() { Title = "Settings…", Run = () => Settings_Click(this, new RoutedEventArgs()) },
+            new() { Title = "Keyboard Shortcuts", Shortcut = "?", Run = OpenShortcuts },
             new() { Title = "Refresh", Shortcut = "Ctrl+R", Run = () => Refresh_Click(this, new RoutedEventArgs()) },
         };
 
@@ -264,7 +327,7 @@ public partial class MainWindow : Window
                 new PaletteCommand { Title = "Add Tag…", Run = () => view.CommandAddTag() },
                 new PaletteCommand { Title = "Worktrees…", Run = () => view.CommandShowWorktrees() },
                 new PaletteCommand { Title = "Search Commits", Shortcut = "Ctrl+F", Run = () => view.CommandFocusFilter() },
-                new PaletteCommand { Title = "Write Commit Message", Run = () => view.CommandFocusCommitMessage() },
+                new PaletteCommand { Title = "Write Commit Message", Shortcut = "Ctrl+Enter", Run = () => view.CommandFocusCommitMessage() },
                 new PaletteCommand { Title = "Clear Commit Filter", Run = () => view.CommandClearFilter() },
                 new PaletteCommand { Title = "Toggle Side-by-Side Diff", Run = () => view.CommandToggleSplit() },
                 new PaletteCommand { Title = "Toggle Hide Whitespace", Run = () => view.CommandToggleWhitespace() },

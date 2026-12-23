@@ -181,5 +181,27 @@
                 </Grid>
             </Border>
         </Grid>
+        <!-- Keyboard shortcut cheat sheet -->
+        <Grid x:Name="ShortcutsOverlay" Grid.RowSpan="2" Background="#B00B0E14" Visibility="Collapsed" Panel.ZIndex="21" MouseDown="ShortcutsOverlay_MouseDown">
+            <Border Width="480" MaxHeight="600" VerticalAlignment="Top" Margin="0,90,0,0" Background="#12171F" BorderBrush="#2A3748" BorderThickness="1" CornerRadius="8" Padding="16,14">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock Text="Keyboard shortcuts" Foreground="#E6EDF3" FontSize="14" FontWeight="SemiBold"/>
+                        <TextBlock Text="Esc to close" Foreground="#6E7A8C" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ItemsControl x:Name="ShortcutsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,4">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Keys}" Foreground="#C9D1D9" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <TextBlock Text="{Binding Action}" Foreground="#9BA7B8" FontSize="12"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="Tip: Ctrl+K opens the command palette with every action and its shortcut." Foreground="#5B6779" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

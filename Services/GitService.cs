@@ -168,12 +168,31 @@ public sealed class GitService : IDisposable
             .Where(b => !b.IsRemote)
             .OrderByDescending(b => b.IsCurrentRepositoryHead)
             .ThenBy(b => b.FriendlyName, StringComparer.OrdinalIgnoreCase)
-            .Select(b => new BranchInfo
+            .Select(b =>
             {
-                Name = b.FriendlyName,
-                IsCurrent = b.IsCurrentRepositoryHead,
-                IsTracking = b.IsTracking,
-                TipSha = b.Tip?.Sha,
+                var ahead = 0;
+                var behind = 0;
+                if (b.IsTracking)
+                {
+                    try
+                    {
+                        var details = b.TrackingDetails;
+                        ahead = details.AheadBy ?? 0;
+                        behind = details.BehindBy ?? 0;
+                    }
+                    catch
+                    {
+                    }
+                }
+                return new BranchInfo
+                {
+                    Name = b.FriendlyName,
+                    IsCurrent = b.IsCurrentRepositoryHead,
+                    IsTracking = b.IsTracking,
+                    TipSha = b.Tip?.Sha,
+                    Ahead = ahead,
+                    Behind = behind,
+                };
             })
             .ToList();
     }
@@ -1029,11 +1048,40 @@ public sealed class GitService : IDisposable
         RefreshRepository();
     }
 
-    public void StageLine(string path, int hunkIndex, int bodyIndex)
+    public void StageLine(string path, int hunkIndex, int bodyIndex) =>
+        StageLines(path, hunkIndex, new[] { bodyIndex });
+
+    public void StageLines(string path, int hunkIndex, IEnumerable<int> bodyIndices)
     {
         var file = SelectPatch(path, staged: false);
-        var selection = PatchBuilder.ExpandSelection(file, hunkIndex, bodyIndex);
+        var selection = new HashSet<int>();
+        foreach (var bodyIndex in bodyIndices)
+            selection.UnionWith(PatchBuilder.ExpandSelection(file, hunkIndex, bodyIndex));
         ApplyCachedPatch(PatchBuilder.BuildLinePatch(file, hunkIndex, selection), reverse: false);
+        RefreshRepository();
+    }
+
+    public void DiscardHunk(string path, int hunkIndex)
+    {
+        var file = SelectPatch(path, staged: false);
+        var patchText = PatchBuilder.BuildHunkPatch(file, hunkIndex);
+        var tmp = Path.Combine(Path.GetTempPath(), $"branchfox-{Guid.NewGuid():N}.patch");
+        try
+        {
+            File.WriteAllText(tmp, patchText, new UTF8Encoding(false));
+            GitRunner.RunAsync(new[] { "apply", "--reverse", "--whitespace=nowarn", tmp }, RepoPath).GetAwaiter().GetResult();
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tmp))
+                    File.Delete(tmp);
+            }
+            catch
+            {
+            }
+        }
         RefreshRepository();
     }
 

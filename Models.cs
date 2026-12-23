@@ -8,6 +8,18 @@ public sealed class BranchInfo
     public bool IsCurrent { get; init; }
     public bool IsTracking { get; init; }
     public string? TipSha { get; init; }
+    public int Ahead { get; init; }
+    public int Behind { get; init; }
+    public string SyncText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Ahead > 0) parts.Add($"↑{Ahead}");
+            if (Behind > 0) parts.Add($"↓{Behind}");
+            return string.Join(" ", parts);
+        }
+    }
 }
 
 public enum RepoOperation
@@ -48,6 +60,12 @@ public sealed class FileChange
     public Brush StatusBg { get; init; } = Brushes.Transparent;
 }
 
+public sealed class DiffSegment
+{
+    public string Text { get; init; } = "";
+    public bool Emphasis { get; init; }
+}
+
 public sealed class DiffLine
 {
     public string Text { get; init; } = "";
@@ -56,6 +74,12 @@ public sealed class DiffLine
     public int BodyIndex { get; init; } = -1;
     public bool CanStageHunk { get; init; }
     public string HunkActionLabel { get; init; } = "";
+    public int? OldLine { get; init; }
+    public int? NewLine { get; init; }
+    public List<DiffSegment> Segments { get; set; } = new();
+    public string GutterText => OldLine.HasValue || NewLine.HasValue
+        ? $"{(OldLine?.ToString() ?? ""),4} {(NewLine?.ToString() ?? ""),4}"
+        : "";
 }
 
 public sealed class SplitRow
@@ -67,6 +91,10 @@ public sealed class SplitRow
     public string RightText { get; init; } = "";
     public string LeftKind { get; init; } = "ctx";
     public string RightKind { get; init; } = "ctx";
+    public string LeftLine { get; init; } = "";
+    public string RightLine { get; init; } = "";
+    public List<DiffSegment> LeftSegments { get; init; } = new();
+    public List<DiffSegment> RightSegments { get; init; } = new();
 }
 
 public sealed class FileHistoryEntry

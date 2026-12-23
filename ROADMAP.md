@@ -243,6 +243,25 @@ Status: tests pass (9/9), portable release artifact produced; installer script r
 
 ---
 
+## UI pass 2026 (v0.4.0) — P0 complete
+
+Research round 2 against 2026 Git-client/diff UX (GitClear, hideGit UI spec, GitFourchette, GitTree, Zed, Fork, VS Code 2026, Windows Fluent guidance) produced a prioritized UI pass. P0 delivered:
+
+- [x] Hunk bars: label shows line range + git function context (`Lines 40–48 · func()` / `Removed lines …` / `Line 40`), Stage/Unstage action on the bar.
+- [x] Unified diff gutters with old/new line numbers; split view line numbers per side.
+- [x] Word-level intra-line highlighting for paired removed/added lines (via `InlineBinder` runs with brightened emphasis).
+- [x] Multi-line staging: diff list supports Ctrl/Shift multi-select with brightened row selection; right-click → "Stage selected lines" (lines must be in one hunk; 1:1 replacements pair automatically).
+- [x] "Discard hunk" via diff right-click (confirmed, reverse-applies only that hunk to the working tree).
+- [x] Binary-file placeholder instead of an empty diff; truncated-diff note improved.
+- [x] Commit button states the effect ("Commit N files to main"), updates on stage/unstage/hunk actions.
+- [x] Sidebar: collapsible Stashes/Tags/Remotes sections with counts, branch filter box, ahead/behind badges per branch, tooltips on section actions.
+- [x] Keyboard discoverability: `?` shortcut cheat sheet, `F7`/`Shift+F7` change navigation, shortcut hints across palette commands, "Keyboard Shortcuts" palette entry, tooltips on key actions.
+
+**Backlog from research (not yet implemented):**
+
+- P1: Light/Dark/System theme + focus rings + high contrast; drag-reorder tabs / middle-click close / dirty badge; palette fuzzy match + sections; built-in 2/3-way conflict resolver; interactive rebase UI; sidebar section layout consolidation; line-selection margin markers.
+- P2: PR review across hosts, submodules/LFS/GPG panels, operation history/undo-redo toasts, multi-window, Mica/Fluent title bar, AI commit messages, large-diff paging, collapsible unchanged context.
+
 ## Summary
 
 | Phase | Outcome | Status |
@@ -255,6 +274,7 @@ Status: tests pass (9/9), portable release artifact produced; installer script r
 | 5 | Search, blame, hunk/line staging, side-by-side, shortcuts | Complete (perf benchmark deferred) |
 | 6 | Tests, settings, file watching, logging, installer | Complete (light theme deferred) |
 | 7 | GitHub/GitLab providers, worktrees | Partial (v0.3.0) |
+| UI P0 | Diff hunk bars, word diff, gutters, multi-line staging, discard hunk, sidebar/shortcut polish | Complete (v0.4.0) |
 | 7+ | PR review, submodules/LFS/signing, interactive rebase, multi-window, light theme, conflict resolver | Deferred |
 
 **Current backlog (not scheduled):** PR review across hosts, submodules / Git LFS / GPG signing, interactive rebase UI, multi-window + drag-reorder tabs, built-in conflict resolver, light theme, 50k-commit benchmark, compiling the Inno Setup installer, AI-assisted commit messages.

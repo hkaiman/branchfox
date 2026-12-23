@@ -19,6 +19,7 @@ internal static class Program
             ("Clone / push / fetch against a bare remote", ClonePushFetchFlow),
             ("Hunk and line staging", HunkAndLineStagingFlow),
             ("Diff parser: split rows + hide whitespace", DiffParserFlow),
+            ("Diff labels, gutters, word diff, discard hunk", DiscardHunkAndWordDiffFlow),
             ("Bitbucket parse + error mapping", BitbucketFlow),
             ("Tags, stashes, commit details", TagsStashesFlow),
             ("Worktrees: add, list, remove", WorktreesFlow),
@@ -227,6 +228,45 @@ internal static class Program
         Assert(changeRow.RightKind == "add" && changeRow.LeftText == "-old" && changeRow.RightText == "+new", "split row should pair removed/added lines");
     }
 
+    private static void DiscardHunkAndWordDiffFlow()
+    {
+        var root = NewScratchRepo("discardhunk");
+        using var g = new GitService();
+        g.Open(root);
+        var file = Path.Combine(root, "big.txt");
+        var lines = Enumerable.Range(1, 20).Select(i => $"line{i}").ToList();
+        File.WriteAllLines(file, lines);
+        g.Stage("big.txt");
+        g.Commit("base");
+
+        lines[0] = "CHANGED1";
+        lines[19] = "CHANGED20";
+        File.WriteAllLines(file, lines);
+
+        var patch = g.GetUnstagedDiff("big.txt", false);
+        var parsed = DiffParser.Parse(patch, DiffActionMode.StageUnstaged);
+        Assert(parsed.Count(l => l.Kind == "hunk") == 2, "expected two hunks");
+        Assert(parsed.Where(l => l.Kind == "hunk").All(l => l.Text.StartsWith("Line", StringComparison.Ordinal)), "hunk labels should show ranges");
+        Assert(parsed.Any(l => l.Kind == "remove" && l.OldLine == 1 && l.NewLine == null && l.GutterText.Contains(" 1")), "remove line should carry old line number");
+        Assert(parsed.Any(l => l.Kind == "add" && l.NewLine == 1 && l.OldLine == null), "add line should carry new line number");
+
+        g.DiscardHunk("big.txt", 0);
+        var content = File.ReadAllLines(file);
+        Assert(content[0] == "line1" && content[19] == "CHANGED20", "only the first hunk should be discarded");
+        Assert(g.GetUnstagedChanges().Any(c => c.Path == "big.txt"), "second hunk should still be modified");
+
+        var wordPatch = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-color = red\n+color = blue\n";
+        var wordLines = DiffParser.Parse(wordPatch);
+        var removed = wordLines.First(l => l.Kind == "remove");
+        var added = wordLines.First(l => l.Kind == "add");
+        Assert(removed.Segments.Any(s => s.Emphasis && s.Text.Contains("red")), "removed line should emphasize changed word");
+        Assert(added.Segments.Any(s => s.Emphasis && s.Text.Contains("blue")), "added line should emphasize changed word");
+
+        var split = DiffParser.ToSplitRows(DiffParser.Parse("diff --git a/x b/x\n@@ -3,2 +3,2 @@\n keep\n-old\n+new\n", DiffActionMode.StageUnstaged));
+        var changeRow = split.Last(r => !r.IsFull && r.LeftKind == "remove");
+        Assert(changeRow.LeftLine == "4" && changeRow.RightLine == "4", "split rows should show line numbers");
+    }
+
     private static void BitbucketFlow()
     {
         var json = """
@@ -331,5 +371,13 @@ internal static class Program
         _ = new BlameDialog("a.txt", new List<BranchFox.Models.BlameLine>());
         _ = new CloneDialog("C:\\temp");
         _ = new WorktreesDialog("C:\\temp", new GitService());
+
+        var block = new System.Windows.Controls.TextBlock();
+        BranchFox.Controls.InlineBinder.SetSegments(block, new List<BranchFox.Models.DiffSegment>
+        {
+            new() { Text = "same" },
+            new() { Text = "diff", Emphasis = true },
+        });
+        Assert(block.Inlines.Count == 2 && block.Inlines.LastInline is System.Windows.Documents.Run { FontWeight: var weight } && weight == System.Windows.FontWeights.SemiBold, "InlineBinder should build emphasis runs");
     }
 }
