@@ -52,6 +52,35 @@ public sealed class DiffLine
 {
     public string Text { get; init; } = "";
     public string Kind { get; init; } = "ctx";
+    public int HunkIndex { get; init; } = -1;
+    public int BodyIndex { get; init; } = -1;
+    public bool CanStageHunk { get; init; }
+    public string HunkActionLabel { get; init; } = "";
+}
+
+public sealed class SplitRow
+{
+    public bool IsFull { get; init; }
+    public string FullText { get; init; } = "";
+    public string FullKind { get; init; } = "hunk";
+    public string LeftText { get; init; } = "";
+    public string RightText { get; init; } = "";
+    public string LeftKind { get; init; } = "ctx";
+    public string RightKind { get; init; } = "ctx";
+}
+
+public sealed class FileHistoryEntry
+{
+    public string Sha { get; init; } = "";
+    public string ShortSha => Sha.Length >= 7 ? Sha[..7] : Sha;
+    public string AuthorName { get; init; } = "";
+    public string WhenText { get; init; } = "";
+    public string Summary { get; init; } = "";
+}
+
+public sealed class BlameLine
+{
+    public string Text { get; init; } = "";
 }
 
 public sealed class RemoteInfo

@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 
 namespace BranchFox;
@@ -15,6 +16,14 @@ public sealed class RepoTab
 public partial class MainWindow : Window
 {
     private readonly List<RepoTab> _tabs = new();
+    private List<PaletteCommand> _paletteCommands = new();
+
+    private sealed class PaletteCommand
+    {
+        public string Title { get; init; } = "";
+        public string Shortcut { get; init; } = "";
+        public Action Run { get; init; } = () => { };
+    }
 
     public MainWindow()
     {
@@ -162,6 +171,150 @@ public partial class MainWindow : Window
             tab.View.Refresh();
         else
             OpenRepo_Click(sender, e);
+    }
+
+    private RepoView? ActiveView() => (TabsList.SelectedItem as RepoTab)?.View;
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (PaletteOverlay.Visibility == Visibility.Visible)
+        {
+            switch (key)
+            {
+                case Key.Escape:
+                    ClosePalette();
+                    e.Handled = true;
+                    return;
+                case Key.Enter:
+                    ExecuteSelectedPalette();
+                    e.Handled = true;
+                    return;
+                case Key.Down:
+                    MovePaletteSelection(1);
+                    e.Handled = true;
+                    return;
+                case Key.Up:
+                    MovePaletteSelection(-1);
+                    e.Handled = true;
+                    return;
+                default:
+                    return;
+            }
+        }
+
+        var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        if (!ctrl)
+            return;
+
+        if (key == Key.K)
+        {
+            OpenPalette();
+            e.Handled = true;
+        }
+        else if (key == Key.O)
+        {
+            OpenRepo_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (key == Key.R)
+        {
+            Refresh_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (key == Key.F && ActiveView() is { } view)
+        {
+            view.CommandFocusFilter();
+            e.Handled = true;
+        }
+    }
+
+    private void OpenPalette()
+    {
+        if (PaletteOverlay.Visibility == Visibility.Visible)
+            return;
+
+        var commands = new List<PaletteCommand>
+        {
+            new() { Title = "Open Repository…", Run = () => OpenRepo_Click(this, new RoutedEventArgs()) },
+            new() { Title = "Clone Repository…", Run = () => Clone_Click(this, new RoutedEventArgs()) },
+            new() { Title = "Open from Bitbucket…", Run = () => Bitbucket_Click(this, new RoutedEventArgs()) },
+            new() { Title = "Refresh", Shortcut = "Ctrl+R", Run = () => Refresh_Click(this, new RoutedEventArgs()) },
+        };
+
+        if (ActiveView() is { } view)
+        {
+            commands.AddRange(new[]
+            {
+                new PaletteCommand { Title = "New Branch…", Run = () => view.CommandNewBranch() },
+                new PaletteCommand { Title = "Fetch", Run = () => view.CommandFetch() },
+                new PaletteCommand { Title = "Pull", Run = () => view.CommandPull() },
+                new PaletteCommand { Title = "Push", Run = () => view.CommandPush() },
+                new PaletteCommand { Title = "Stage All", Run = () => view.CommandStageAll() },
+                new PaletteCommand { Title = "Unstage All", Run = () => view.CommandUnstageAll() },
+                new PaletteCommand { Title = "Stash All", Run = () => view.CommandStashAll() },
+                new PaletteCommand { Title = "Add Remote…", Run = () => view.CommandAddRemote() },
+                new PaletteCommand { Title = "Add Tag…", Run = () => view.CommandAddTag() },
+                new PaletteCommand { Title = "Search Commits", Shortcut = "Ctrl+F", Run = () => view.CommandFocusFilter() },
+                new PaletteCommand { Title = "Write Commit Message", Run = () => view.CommandFocusCommitMessage() },
+                new PaletteCommand { Title = "Clear Commit Filter", Run = () => view.CommandClearFilter() },
+                new PaletteCommand { Title = "Toggle Side-by-Side Diff", Run = () => view.CommandToggleSplit() },
+                new PaletteCommand { Title = "Toggle Hide Whitespace", Run = () => view.CommandToggleWhitespace() },
+            });
+        }
+
+        _paletteCommands = commands;
+        PaletteBox.Text = "";
+        FilterPalette();
+        PaletteOverlay.Visibility = Visibility.Visible;
+        PaletteBox.Focus();
+    }
+
+    private void ClosePalette()
+    {
+        PaletteOverlay.Visibility = Visibility.Collapsed;
+        PaletteBox.Text = "";
+    }
+
+    private void FilterPalette()
+    {
+        var query = PaletteBox.Text.Trim();
+        var filtered = query.Length == 0
+            ? _paletteCommands
+            : _paletteCommands.Where(c => c.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        PaletteList.ItemsSource = filtered;
+        if (filtered.Count > 0)
+            PaletteList.SelectedIndex = 0;
+    }
+
+    private void PaletteBox_TextChanged(object sender, TextChangedEventArgs e) => FilterPalette();
+
+    private void MovePaletteSelection(int delta)
+    {
+        if (PaletteList.Items.Count == 0)
+            return;
+
+        var index = Math.Max(0, Math.Min(PaletteList.Items.Count - 1, PaletteList.SelectedIndex + delta));
+        PaletteList.SelectedIndex = index;
+        PaletteList.ScrollIntoView(PaletteList.SelectedItem);
+    }
+
+    private void ExecuteSelectedPalette()
+    {
+        if (PaletteList.SelectedItem is not PaletteCommand command)
+            return;
+
+        ClosePalette();
+        command.Run();
+    }
+
+    private void PaletteList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => ExecuteSelectedPalette();
+
+    private void PaletteOverlay_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, PaletteOverlay))
+            ClosePalette();
     }
 
     private void Clone_Click(object sender, RoutedEventArgs e)

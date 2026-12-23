@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BranchFox.Models;
 using BranchFox.Services;
@@ -23,6 +24,17 @@ public partial class RepoView : UserControl
     private string? _draftBeforeAmend;
     private bool _suppressAmend;
     private RepoOperation _currentOperation = RepoOperation.None;
+    private List<CommitNode> _loadedCommits = new();
+    private DispatcherTimer? _filterTimer;
+    private CancellationTokenSource? _filterCts;
+    private string? _lastPatch;
+    private DiffActionMode _shownDiffMode = DiffActionMode.None;
+    private string? _shownFilePath;
+    private DiffLine? _contextDiffLine;
+    private bool _splitView;
+    private bool _hideWhitespace;
+
+    private static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".tif", ".tiff" };
 
     private static readonly Brush SyncMuted = MakeBrush("#6E7A8C");
     private static readonly Brush SyncAhead = MakeBrush("#E3B341");
@@ -55,6 +67,32 @@ public partial class RepoView : UserControl
 
     public void Refresh() => ReloadAll();
 
+    public void CommandNewBranch() => NewBranch_Click(this, new RoutedEventArgs());
+    public void CommandFetch() => Fetch_Click(this, new RoutedEventArgs());
+    public void CommandPull() => Pull_Click(this, new RoutedEventArgs());
+    public void CommandPush() => Push_Click(this, new RoutedEventArgs());
+    public void CommandStageAll() => StageAll_Click(this, new RoutedEventArgs());
+    public void CommandUnstageAll() => UnstageAll_Click(this, new RoutedEventArgs());
+    public void CommandStashAll() => StashAll_Click(this, new RoutedEventArgs());
+    public void CommandAddRemote() => AddRemote_Click(this, new RoutedEventArgs());
+    public void CommandAddTag() => AddTag_Click(this, new RoutedEventArgs());
+
+    public void CommandFocusFilter()
+    {
+        FilterBox.Focus();
+        FilterBox.SelectAll();
+    }
+
+    public void CommandFocusCommitMessage()
+    {
+        CommitMessageBox.Focus();
+        CommitMessageBox.CaretIndex = CommitMessageBox.Text.Length;
+    }
+
+    public void CommandToggleSplit() => SplitViewCheck.IsChecked = !(SplitViewCheck.IsChecked == true);
+    public void CommandToggleWhitespace() => HideWhitespaceCheck.IsChecked = !(HideWhitespaceCheck.IsChecked == true);
+    public void CommandClearFilter() => FilterBox.Clear();
+
     public void Dispose()
     {
         _clearOperationTimer?.Stop();
@@ -80,13 +118,8 @@ public partial class RepoView : UserControl
             StatusBranchText.Text = current != null ? $"branch  {current.Name}" : "";
 
             var commits = _git.GetCommits(_commitLimit);
-            CommitsList.ItemsSource = commits;
-            HistoryHeader.Text = $"({commits.Count})";
-            LoadMoreButton.Visibility = commits.Count >= _commitLimit ? Visibility.Visible : Visibility.Collapsed;
-            EmptyHistoryText.Visibility = commits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            EmptyHistoryText.Text = commits.Count == 0
-                ? "No commits yet. Stage files and create the first commit."
-                : "";
+            _loadedCommits = commits;
+            ApplyCommitFilter();
 
             UpdateSyncStatus(_git.GetSyncStatus());
             UpdateOperationBanner();
@@ -112,6 +145,91 @@ public partial class RepoView : UserControl
         StagedHeader.Text = $"Staged ({_staged.Count})";
         UnstagedHeader.Text = $"Unstaged ({_unstaged.Count})";
         StatusChangesText.Text = $"{_staged.Count} staged · {_unstaged.Count} unstaged";
+    }
+
+    private void CommitFilter_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _filterTimer?.Stop();
+        _filterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        _filterTimer.Tick += (_, _) =>
+        {
+            _filterTimer?.Stop();
+            _filterTimer = null;
+            ApplyCommitFilter();
+        };
+        _filterTimer.Start();
+    }
+
+    private void ApplyCommitFilter()
+    {
+        _filterCts?.Cancel();
+        _filterCts?.Dispose();
+        _filterCts = null;
+
+        var query = FilterBox.Text.Trim();
+        if (query.Length == 0)
+        {
+            ShowCommits(_loadedCommits, filtered: false);
+            return;
+        }
+
+        if (query.StartsWith("path:", StringComparison.OrdinalIgnoreCase))
+        {
+            var path = query[5..].Trim();
+            if (path.Length == 0)
+            {
+                ShowCommits(_loadedCommits, filtered: false);
+                return;
+            }
+            _ = ApplyPathFilterAsync(path);
+            return;
+        }
+
+        var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var filtered = _loadedCommits.Where(c => terms.All(t =>
+            c.Summary.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+            c.AuthorName.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+            c.Sha.Contains(t, StringComparison.OrdinalIgnoreCase))).ToList();
+        ShowCommits(filtered, filtered: true);
+    }
+
+    private async Task ApplyPathFilterAsync(string path)
+    {
+        var cts = new CancellationTokenSource();
+        _filterCts = cts;
+        try
+        {
+            SetOperationText($"Filtering commits by path '{path}'…", OpRunning);
+            var touched = await Task.Run(() => _git.GetCommitsTouchingPath(path), cts.Token);
+            if (cts.IsCancellationRequested)
+                return;
+
+            var filtered = _loadedCommits.Where(c => touched.Contains(c.Sha)).ToList();
+            ShowCommits(filtered, filtered: true);
+            SetOperationText($"{filtered.Count} commit(s) touch '{path}'", OpDone);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            SetOperationText("", OpDone);
+            ShowError(ex);
+        }
+    }
+
+    private void ShowCommits(List<CommitNode> commits, bool filtered)
+    {
+        CommitsList.ItemsSource = commits;
+        var filterActive = FilterBox.Text.Trim().Length > 0;
+        HistoryHeader.Text = filterActive ? $"({commits.Count} of {_loadedCommits.Count})" : $"({commits.Count})";
+        LoadMoreButton.Visibility = !filterActive && _loadedCommits.Count >= _commitLimit
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        EmptyHistoryText.Visibility = commits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyHistoryText.Text = commits.Count == 0
+            ? (filterActive ? "No commits match the filter." : "No commits yet. Stage files and create the first commit.")
+            : "";
     }
 
     private void LoadRemotes()
@@ -261,10 +379,10 @@ public partial class RepoView : UserControl
         try
         {
             await op(progress, _opCts.Token);
-            _git.RefreshRepository();
-            ReloadAll();
-            ClearDiff();
-            ShowOperationDone(successMessage);
+        _git.RefreshRepository();
+        ReloadAll();
+        ClearDiff();
+        ShowOperationDone(successMessage);
         }
         catch (OperationCanceledException)
         {
@@ -540,7 +658,7 @@ public partial class RepoView : UserControl
 
         try
         {
-            ShowDiff($"{change.DisplayPath}  (staged)", _git.GetStagedDiff(change.Path));
+            ShowFileDiff(change, staged: true);
         }
         catch (Exception ex)
         {
@@ -557,7 +675,7 @@ public partial class RepoView : UserControl
 
         try
         {
-            ShowDiff(change.DisplayPath, _git.GetUnstagedDiff(change.Path, change.IsUntracked));
+            ShowFileDiff(change, staged: false);
         }
         catch (Exception ex)
         {
@@ -1017,10 +1135,8 @@ public partial class RepoView : UserControl
         {
             _commitLimit += 400;
             var commits = await Task.Run(() => _git.GetCommits(_commitLimit));
-            CommitsList.ItemsSource = commits;
-            HistoryHeader.Text = $"({commits.Count})";
-            LoadMoreButton.Visibility = commits.Count >= _commitLimit ? Visibility.Visible : Visibility.Collapsed;
-            EmptyHistoryText.Visibility = commits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _loadedCommits = commits;
+            ApplyCommitFilter();
             ShowOperationDone($"Loaded {commits.Count} commits");
         }
         catch (Exception ex)
@@ -1328,9 +1444,59 @@ public partial class RepoView : UserControl
         await RunGitCommandAsync("Aborting…", args, $"{_currentOperation} aborted");
     }
 
+    private FileChange? ChangeFromMenu(object sender)
+    {
+        var tag = (sender as MenuItem)?.Tag as string;
+        return tag == "staged"
+            ? StagedList.SelectedItem as FileChange
+            : UnstagedList.SelectedItem as FileChange;
+    }
+
+    private Window? DialogOwner => OwnerWindow;
+
+    private void FileHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || ChangeFromMenu(sender) is not { } change)
+            return;
+        var owner = DialogOwner;
+        if (owner == null)
+            return;
+
+        try
+        {
+            var entries = _git.GetFileHistory(change.Path);
+            var dialog = new FileHistoryDialog(change.Path, entries, sha => _git.GetFileCommitDiff(sha, change.Path)) { Owner = owner };
+            dialog.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void Blame_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_git.IsOpen || ChangeFromMenu(sender) is not { } change)
+            return;
+        var owner = DialogOwner;
+        if (owner == null)
+            return;
+
+        try
+        {
+            var lines = _git.GetBlame(change.Path);
+            var dialog = new BlameDialog(change.Path, lines) { Owner = owner };
+            dialog.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
     private void OpenFile_Click(object sender, RoutedEventArgs e)
     {
-        if (UnstagedList.SelectedItem is not FileChange change)
+        if (ChangeFromMenu(sender) is not { } change)
             return;
 
         var full = Path.Combine(RepoPath, change.Path);
@@ -1351,7 +1517,7 @@ public partial class RepoView : UserControl
 
     private void ShowInFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (UnstagedList.SelectedItem is not FileChange change)
+        if (ChangeFromMenu(sender) is not { } change)
             return;
 
         var full = Path.Combine(RepoPath, change.Path);
@@ -1365,21 +1531,235 @@ public partial class RepoView : UserControl
         }
     }
 
-    private void ShowDiff(string header, string? patch)
+    private static bool IsImagePath(string path) =>
+        ImageExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+
+    private static ImageSource? DecodeImage(byte[]? bytes)
     {
+        if (bytes == null || bytes.Length == 0)
+            return null;
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.StreamSource = new MemoryStream(bytes);
+            bitmap.EndInit();
+            bitmap.Freeze();
+            return bitmap;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void ShowFileDiff(FileChange change, bool staged)
+    {
+        var header = staged ? $"{change.DisplayPath}  (staged)" : change.DisplayPath;
+        CommitDetailsPanel.Visibility = Visibility.Collapsed;
+
+        if (IsImagePath(change.Path) && TryShowImageDiff(change, staged, header))
+            return;
+
+        if (staged)
+            ShowDiff(header, _git.GetStagedDiff(change.Path), DiffActionMode.UnstageStaged, change.Path);
+        else if (change.IsUntracked)
+            ShowDiff(header, _git.GetUnstagedDiff(change.Path, true), DiffActionMode.None, change.Path);
+        else
+            ShowDiff(header, _git.GetUnstagedDiff(change.Path, false), DiffActionMode.StageUnstaged, change.Path);
+    }
+
+    private bool TryShowImageDiff(FileChange change, bool staged, string header)
+    {
+        var (oldBytes, newBytes) = _git.GetImageVersions(change.Path, staged, change.IsUntracked);
+        var oldImage = DecodeImage(oldBytes);
+        var newImage = DecodeImage(newBytes);
+        if (oldImage == null && newImage == null)
+            return false;
+
+        _lastPatch = null;
+        _shownDiffMode = DiffActionMode.None;
+        _shownFilePath = change.Path;
+        _contextDiffLine = null;
         DiffHeaderText.Text = header;
-        var lines = DiffParser.Parse(patch);
-        DiffList.ItemsSource = lines;
+        DiffList.ItemsSource = null;
+        SplitList.ItemsSource = null;
+        DiffScroll.Visibility = Visibility.Collapsed;
+        SplitScroll.Visibility = Visibility.Collapsed;
+        ImageOld.Source = oldImage;
+        ImageNew.Source = newImage;
+        ImageOldLabel.Text = oldImage != null ? "Before" : "Before (new file)";
+        ImageNewLabel.Text = newImage != null ? "After" : "After (deleted)";
+        ImageDiffPanel.Visibility = Visibility.Visible;
+        EmptyDiffText.Visibility = Visibility.Collapsed;
+        return true;
+    }
+
+    private void DiffViewToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (HideWhitespaceCheck == null || SplitViewCheck == null)
+            return;
+        _hideWhitespace = HideWhitespaceCheck.IsChecked == true;
+        _splitView = SplitViewCheck.IsChecked == true;
+        if (_lastPatch != null)
+            RenderDiff();
+    }
+
+    private void RenderDiff()
+    {
+        var lines = DiffParser.Parse(_lastPatch, _hideWhitespace ? DiffActionMode.None : _shownDiffMode);
+        if (_hideWhitespace)
+            lines = DiffParser.HideWhitespaceOnlyChanges(lines);
+
+        ImageDiffPanel.Visibility = Visibility.Collapsed;
+        ImageOld.Source = null;
+        ImageNew.Source = null;
+
+        if (_splitView)
+        {
+            DiffScroll.Visibility = Visibility.Collapsed;
+            SplitScroll.Visibility = Visibility.Visible;
+            SplitList.ItemsSource = lines.Count > 0 ? DiffParser.ToSplitRows(lines) : null;
+        }
+        else
+        {
+            SplitScroll.Visibility = Visibility.Collapsed;
+            DiffScroll.Visibility = Visibility.Visible;
+            DiffList.ItemsSource = lines;
+        }
+
+        EmptyDiffText.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyDiffText.Text = _lastPatch == null ? "Select a file or commit to view its diff" : "No textual diff available.";
         DiffScroll.ScrollToVerticalOffset(0);
         DiffScroll.ScrollToHorizontalOffset(0);
-        EmptyDiffText.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyDiffText.Text = "No textual diff available.";
+        SplitScroll.ScrollToVerticalOffset(0);
+        SplitScroll.ScrollToHorizontalOffset(0);
+    }
+
+    private void DiffLine_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _contextDiffLine = null;
+        var current = e.OriginalSource as DependencyObject;
+        while (current != null)
+        {
+            if (current is FrameworkElement { DataContext: DiffLine line })
+            {
+                _contextDiffLine = line;
+                break;
+            }
+            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+    }
+
+    private void DiffMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        StageLineMenuItem.IsEnabled = !_hideWhitespace &&
+                                      _shownDiffMode == DiffActionMode.StageUnstaged &&
+                                      _contextDiffLine is { HunkIndex: >= 0, BodyIndex: >= 0 } line &&
+                                      (line.Kind == "add" || line.Kind == "remove");
+    }
+
+    private void DiffHunkAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _hideWhitespace || sender is not Button { DataContext: DiffLine line } || string.IsNullOrEmpty(_shownFilePath))
+            return;
+
+        try
+        {
+            if (_shownDiffMode == DiffActionMode.UnstageStaged)
+                _git.UnstageHunk(_shownFilePath, line.HunkIndex);
+            else if (_shownDiffMode == DiffActionMode.StageUnstaged)
+                _git.StageHunk(_shownFilePath, line.HunkIndex);
+            else
+                return;
+
+            AfterPatchChange();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void DiffStageLine_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _hideWhitespace || _shownDiffMode != DiffActionMode.StageUnstaged ||
+            string.IsNullOrEmpty(_shownFilePath) || _contextDiffLine is not DiffLine line)
+            return;
+        if (line.HunkIndex < 0 || line.BodyIndex < 0 || (line.Kind != "add" && line.Kind != "remove"))
+            return;
+
+        try
+        {
+            _git.StageLine(_shownFilePath, line.HunkIndex, line.BodyIndex);
+            AfterPatchChange();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private void AfterPatchChange()
+    {
+        var path = _shownFilePath;
+        try
+        {
+            LoadChanges();
+            UpdateHeadActions();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+
+        ClearDiff();
+        if (path == null)
+            return;
+
+        var unstaged = _unstaged.FirstOrDefault(c => c.Path == path);
+        if (unstaged != null)
+        {
+            UnstagedList.SelectedItem = unstaged;
+            UnstagedList.ScrollIntoView(unstaged);
+            return;
+        }
+
+        var staged = _staged.FirstOrDefault(c => c.Path == path);
+        if (staged != null)
+        {
+            StagedList.SelectedItem = staged;
+            StagedList.ScrollIntoView(staged);
+        }
+    }
+
+    private void ShowDiff(string header, string? patch, DiffActionMode mode = DiffActionMode.None, string? filePath = null)
+    {
+        _lastPatch = patch;
+        _shownDiffMode = mode;
+        _shownFilePath = filePath;
+        _contextDiffLine = null;
+        DiffHeaderText.Text = header;
+        RenderDiff();
     }
 
     private void ClearDiff()
     {
+        _lastPatch = null;
+        _shownDiffMode = DiffActionMode.None;
+        _shownFilePath = null;
+        _contextDiffLine = null;
         DiffHeaderText.Text = "";
         DiffList.ItemsSource = null;
+        SplitList.ItemsSource = null;
+        SplitScroll.Visibility = Visibility.Collapsed;
+        DiffScroll.Visibility = Visibility.Visible;
+        ImageDiffPanel.Visibility = Visibility.Collapsed;
+        ImageOld.Source = null;
+        ImageNew.Source = null;
         CommitDetailsPanel.Visibility = Visibility.Collapsed;
         ParentsPanel.Children.Clear();
         EmptyDiffText.Visibility = Visibility.Visible;

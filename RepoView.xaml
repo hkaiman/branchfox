@@ -177,14 +177,30 @@
                         <Border Grid.Row="0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
                             <Grid Margin="12,0">
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="History" Style="{StaticResource Label}"/>
                                     <TextBlock x:Name="HistoryHeader" Text="(0)" Style="{StaticResource Label}" Margin="6,0,0,0" FontWeight="Normal" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Grid Grid.Column="1" VerticalAlignment="Center" Margin="16,0,12,0">
+                                    <TextBox x:Name="FilterBox" Style="{StaticResource InputBox}" Height="24" Padding="7,2" FontSize="11.5" TextChanged="CommitFilter_TextChanged"/>
+                                    <TextBlock Text="Filter commits — message, author, SHA, or path:&lt;dir&gt;" Foreground="#5B6779" FontSize="11.5" Margin="9,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=FilterBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock x:Name="RepoSummaryText" Text="" Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="SyncStatusText" Text="" Foreground="#8B96A8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Commits ahead / behind upstream"/>
                                     <Button x:Name="FetchButton" Content="Fetch" Click="Fetch_Click" Style="{StaticResource GhostButton}" Padding="8,2" FontSize="11" Margin="12,0,0,0"/>
@@ -273,7 +289,17 @@
                                      ItemTemplate="{StaticResource ChangeTemplate}"
                                      SelectionChanged="StagedList_SelectionChanged"
                                      MouseDoubleClick="StagedList_MouseDoubleClick"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                                     PreviewMouseRightButtonDown="ListItem_PreviewMouseRightButtonDown"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="File history" Click="FileHistory_Click" Tag="staged"/>
+                                        <MenuItem Header="Blame" Click="Blame_Click" Tag="staged"/>
+                                        <MenuItem Header="Open file" Click="OpenFile_Click" Tag="staged"/>
+                                        <MenuItem Header="Show in folder" Click="ShowInFolder_Click" Tag="staged"/>
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                            </ListBox>
 
                             <DockPanel Grid.Row="2" Height="26" Margin="12,4,8,0">
                                 <TextBlock x:Name="UnstagedHeader" Text="Unstaged (0)" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
@@ -291,8 +317,10 @@
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Header="Open file" Click="OpenFile_Click"/>
-                                        <MenuItem Header="Show in folder" Click="ShowInFolder_Click"/>
+                                        <MenuItem Header="File history" Click="FileHistory_Click" Tag="unstaged"/>
+                                        <MenuItem Header="Blame" Click="Blame_Click" Tag="unstaged"/>
+                                        <MenuItem Header="Open file" Click="OpenFile_Click" Tag="unstaged"/>
+                                        <MenuItem Header="Show in folder" Click="ShowInFolder_Click" Tag="unstaged"/>
                                         <MenuItem Header="Stash this file" Click="StashFile_Click"/>
                                         <MenuItem Header="Discard changes" Click="DiscardChange_Click"/>
                                     </ContextMenu>
@@ -339,10 +367,19 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Border Grid.Row="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,1">
-                                <DockPanel Margin="12,0">
-                                    <TextBlock Text="Diff" Style="{StaticResource Label}" DockPanel.Dock="Left"/>
-                                    <TextBlock x:Name="DiffHeaderText" Text="" Foreground="{StaticResource TextSecondary}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="520" Margin="12,0,0,0"/>
-                                </DockPanel>
+                                <Grid Margin="12,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Diff" Style="{StaticResource Label}"/>
+                                    <TextBlock x:Name="DiffHeaderText" Grid.Column="1" Text="" Foreground="{StaticResource TextSecondary}" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="12,0,0,0"/>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                                        <CheckBox x:Name="HideWhitespaceCheck" Content="Hide whitespace" Foreground="#8B96A8" FontSize="11" VerticalAlignment="Center" Checked="DiffViewToggle_Changed" Unchecked="DiffViewToggle_Changed" Margin="0,0,10,0"/>
+                                        <CheckBox x:Name="SplitViewCheck" Content="Split" Foreground="#8B96A8" FontSize="11" VerticalAlignment="Center" Checked="DiffViewToggle_Changed" Unchecked="DiffViewToggle_Changed"/>
+                                    </StackPanel>
+                                </Grid>
                             </Border>
                             <Border x:Name="CommitDetailsPanel" Grid.Row="1" Visibility="Collapsed" Background="#0F141B" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,8">
                                 <StackPanel>
@@ -358,7 +395,12 @@
                                 </StackPanel>
                             </Border>
                             <ScrollViewer x:Name="DiffScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="#0D1117" Padding="0,0,0,8">
-                                <ItemsControl x:Name="DiffList">
+                                <ItemsControl x:Name="DiffList" PreviewMouseRightButtonDown="DiffLine_PreviewMouseRightButtonDown">
+                                    <ItemsControl.ContextMenu>
+                                        <ContextMenu Opened="DiffMenu_Opened">
+                                            <MenuItem x:Name="StageLineMenuItem" Header="Stage line" Click="DiffStageLine_Click"/>
+                                        </ContextMenu>
+                                    </ItemsControl.ContextMenu>
                                     <ItemsControl.ItemContainerStyle>
                                         <Style TargetType="ContentPresenter">
                                             <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -366,35 +408,150 @@
                                     </ItemsControl.ItemContainerStyle>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding Text}" Padding="14,1" FontFamily="Consolas" FontSize="12">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="#C9D1D9"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Kind}" Value="add">
-                                                                <Setter Property="Background" Value="#12261E"/>
-                                                                <Setter Property="Foreground" Value="#7EE787"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding Kind}" Value="remove">
-                                                                <Setter Property="Background" Value="#2D1215"/>
-                                                                <Setter Property="Foreground" Value="#FFA198"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding Kind}" Value="hunk">
-                                                                <Setter Property="Background" Value="#161F30"/>
-                                                                <Setter Property="Foreground" Value="#79C0FF"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding Kind}" Value="meta">
-                                                                <Setter Property="Foreground" Value="#8B96A8"/>
-                                                                <Setter Property="FontWeight" Value="SemiBold"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
+                                            <Grid>
+                                                <TextBlock Text="{Binding Text}" Padding="14,1" FontFamily="Consolas" FontSize="12">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#C9D1D9"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Kind}" Value="add">
+                                                                    <Setter Property="Background" Value="#12261E"/>
+                                                                    <Setter Property="Foreground" Value="#7EE787"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Kind}" Value="remove">
+                                                                    <Setter Property="Background" Value="#2D1215"/>
+                                                                    <Setter Property="Foreground" Value="#FFA198"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Kind}" Value="hunk">
+                                                                    <Setter Property="Background" Value="#161F30"/>
+                                                                    <Setter Property="Foreground" Value="#79C0FF"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Kind}" Value="meta">
+                                                                    <Setter Property="Foreground" Value="#8B96A8"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <Button Content="{Binding HunkActionLabel}" Click="DiffHunkAction_Click" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource LinkButton}">
+                                                            <Setter Property="FontSize" Value="10"/>
+                                                            <Setter Property="Padding" Value="4,0"/>
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding CanStageHunk}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
+
+                            <ScrollViewer x:Name="SplitScroll" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="#0D1117" Padding="0,0,0,8">
+                                <ItemsControl x:Name="SplitList">
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="1"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.ColumnSpan="3" Text="{Binding FullText}" Padding="14,1" FontFamily="Consolas" FontSize="12">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Setter Property="Foreground" Value="#C9D1D9"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsFull}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding FullKind}" Value="hunk">
+                                                                    <Setter Property="Background" Value="#161F30"/>
+                                                                    <Setter Property="Foreground" Value="#79C0FF"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding FullKind}" Value="meta">
+                                                                    <Setter Property="Foreground" Value="#8B96A8"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Grid.Column="0" Text="{Binding LeftText}" Padding="10,1" FontFamily="Consolas" FontSize="12">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#C9D1D9"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsFull}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding LeftKind}" Value="remove">
+                                                                    <Setter Property="Background" Value="#2D1215"/>
+                                                                    <Setter Property="Foreground" Value="#FFA198"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding LeftKind}" Value="empty">
+                                                                    <Setter Property="Foreground" Value="Transparent"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <Border Grid.Column="1" Background="#161B23"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding RightText}" Padding="10,1" FontFamily="Consolas" FontSize="12">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#C9D1D9"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsFull}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding RightKind}" Value="add">
+                                                                    <Setter Property="Background" Value="#12261E"/>
+                                                                    <Setter Property="Foreground" Value="#7EE787"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding RightKind}" Value="empty">
+                                                                    <Setter Property="Foreground" Value="Transparent"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <Grid x:Name="ImageDiffPanel" Grid.Row="2" Visibility="Collapsed" Background="#0D1117">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="1"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="ImageOldLabel" Grid.Row="0" Grid.Column="0" Text="Before" Foreground="#8B96A8" FontSize="11.5" FontWeight="SemiBold" Margin="14,10,14,6"/>
+                                <TextBlock x:Name="ImageNewLabel" Grid.Row="0" Grid.Column="2" Text="After" Foreground="#8B96A8" FontSize="11.5" FontWeight="SemiBold" Margin="14,10,14,6"/>
+                                <Border Grid.RowSpan="2" Grid.Column="1" Background="#1C2330"/>
+                                <Image x:Name="ImageOld" Grid.Row="1" Grid.Column="0" Stretch="Uniform" Margin="14,0,14,14" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                <Image x:Name="ImageNew" Grid.Row="1" Grid.Column="2" Stretch="Uniform" Margin="14,0,14,14" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Grid>
+
                             <TextBlock x:Name="EmptyDiffText" Grid.Row="2" Text="Select a file or commit to view its diff" Foreground="#5B6779" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
                         </Grid>
                     </Border>

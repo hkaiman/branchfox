@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Media;
@@ -735,6 +736,216 @@ public sealed class GitService : IDisposable
         var branch = repo.CreateBranch(name, tip);
         if (checkout)
             Commands.Checkout(repo, branch);
+    }
+
+    public HashSet<string> GetCommitsTouchingPath(string path)
+    {
+        RequireRepo();
+        var output = GitRunner.RunAsync(
+                new[] { "log", "--format=%H", "-n", "5000", "--", path },
+                RepoPath)
+            .GetAwaiter()
+            .GetResult();
+
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length > 0)
+                set.Add(trimmed);
+        }
+        return set;
+    }
+
+    public List<FileHistoryEntry> GetFileHistory(string path, int max = 200)
+    {
+        RequireRepo();
+        var output = GitRunner.RunAsync(
+                new[] { "log", $"-n{max}", "--format=%H%x1f%an%x1f%aI%x1f%s", "--", path },
+                RepoPath)
+            .GetAwaiter()
+            .GetResult();
+
+        var result = new List<FileHistoryEntry>();
+        foreach (var raw in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = raw.Split('\u001f');
+            if (parts.Length < 4)
+                continue;
+
+            var dateText = parts[2];
+            if (DateTimeOffset.TryParse(parts[2], CultureInfo.InvariantCulture, DateTimeStyles.None, out var when))
+                dateText = when.ToLocalTime().ToString("d MMM yyyy HH:mm");
+
+            result.Add(new FileHistoryEntry
+            {
+                Sha = parts[0],
+                AuthorName = parts[1],
+                WhenText = dateText,
+                Summary = parts[3],
+            });
+        }
+        return result;
+    }
+
+    public string GetFileCommitDiff(string sha, string path)
+    {
+        RequireRepo();
+        var output = GitRunner.RunAsync(
+                new[] { "show", "--format=", "--no-color", "--patch", sha, "--", path },
+                RepoPath)
+            .GetAwaiter()
+            .GetResult();
+        return string.IsNullOrWhiteSpace(output) ? "(no changes for this path)" : output;
+    }
+
+    public List<BlameLine> GetBlame(string path)
+    {
+        var repo = RequireRepo();
+        if (RepoPath == null)
+            throw new InvalidOperationException("No repository is open.");
+
+        var full = Path.Combine(RepoPath, path);
+        if (!File.Exists(full))
+            throw new InvalidOperationException("File does not exist in the working tree.");
+
+        var textLines = File.ReadAllLines(full);
+        var blame = repo.Blame(path, new BlameOptions());
+        var result = new List<BlameLine>();
+
+        foreach (var hunk in blame)
+        {
+            var commit = hunk.FinalCommit;
+            var sha = commit.Sha.Length >= 7 ? commit.Sha[..7] : commit.Sha;
+            var author = commit.Author.Name ?? "";
+            if (author.Length > 14)
+                author = author[..14];
+            var when = commit.Author.When.ToLocalTime().ToString("d MMM yy");
+
+            for (var i = 0; i < hunk.LineCount; i++)
+            {
+                var zeroBased = hunk.FinalStartLineNumber + i;
+                var lineText = zeroBased >= 0 && zeroBased < textLines.Length ? textLines[zeroBased] : "";
+                result.Add(new BlameLine { Text = $"{sha}  {author,-14}  {when}  {zeroBased + 1,4} │ {lineText}" });
+            }
+        }
+
+        return result;
+    }
+
+    public (byte[]? Old, byte[]? New) GetImageVersions(string path, bool staged, bool untracked)
+    {
+        var repo = RequireRepo();
+        byte[]? oldBytes = null;
+        byte[]? newBytes = null;
+
+        try
+        {
+            if (!untracked)
+            {
+                var oldTree = repo.Head.Tip?.Tree;
+                if (oldTree?[path]?.Target is Blob oldBlob)
+                    oldBytes = ReadBlob(oldBlob);
+            }
+
+            if (staged)
+            {
+                var entry = repo.Index[path];
+                if (entry != null)
+                {
+                    var blob = repo.Lookup<Blob>(entry.Id);
+                    if (blob != null)
+                        newBytes = ReadBlob(blob);
+                }
+            }
+            else if (RepoPath != null)
+            {
+                var full = Path.Combine(RepoPath, path);
+                if (File.Exists(full))
+                    newBytes = File.ReadAllBytes(full);
+            }
+        }
+        catch
+        {
+        }
+
+        return (oldBytes, newBytes);
+    }
+
+    private static byte[] ReadBlob(Blob blob)
+    {
+        using var stream = blob.GetContentStream();
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ms.ToArray();
+    }
+
+    private string? GetPatchTextForFile(string path, bool staged)
+    {
+        var repo = RequireRepo();
+        Patch patch;
+        if (staged)
+            patch = repo.Diff.Compare<Patch>(repo.Head.Tip?.Tree, DiffTargets.Index);
+        else
+            patch = repo.Diff.Compare<Patch>(new[] { path });
+
+        var entry = patch.FirstOrDefault(e => e.Path == path || e.OldPath == path);
+        return entry?.Patch;
+    }
+
+    private ParsedFilePatch SelectPatch(string path, bool staged)
+    {
+        var text = GetPatchTextForFile(path, staged)
+            ?? throw new InvalidOperationException("No diff is available for this file.");
+        return PatchBuilder.Parse(text).FirstOrDefault()
+            ?? throw new InvalidOperationException("This file cannot be staged by hunk (binary or mode-only change).");
+    }
+
+    private void ApplyCachedPatch(string patchText, bool reverse)
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), $"branchfox-{Guid.NewGuid():N}.patch");
+        try
+        {
+            File.WriteAllText(tmp, patchText, new UTF8Encoding(false));
+            var args = new List<string> { "apply", "--cached", "--whitespace=nowarn" };
+            if (reverse)
+                args.Add("--reverse");
+            args.Add(tmp);
+            GitRunner.RunAsync(args, RepoPath).GetAwaiter().GetResult();
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tmp))
+                    File.Delete(tmp);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    public void StageHunk(string path, int hunkIndex)
+    {
+        var file = SelectPatch(path, staged: false);
+        ApplyCachedPatch(PatchBuilder.BuildHunkPatch(file, hunkIndex), reverse: false);
+        RefreshRepository();
+    }
+
+    public void UnstageHunk(string path, int hunkIndex)
+    {
+        var file = SelectPatch(path, staged: true);
+        ApplyCachedPatch(PatchBuilder.BuildHunkPatch(file, hunkIndex), reverse: true);
+        RefreshRepository();
+    }
+
+    public void StageLine(string path, int hunkIndex, int bodyIndex)
+    {
+        var file = SelectPatch(path, staged: false);
+        var selection = PatchBuilder.ExpandSelection(file, hunkIndex, bodyIndex);
+        ApplyCachedPatch(PatchBuilder.BuildLinePatch(file, hunkIndex, selection), reverse: false);
+        RefreshRepository();
     }
 
     public string GetCommitDiff(string sha)

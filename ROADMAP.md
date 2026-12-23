@@ -156,23 +156,37 @@ Verified with a scratch-repo integration test: conflicting merge → banner/Merg
 
 ---
 
-## Phase 5 — History, Search & Diff Depth
+## Phase 5 — History, Search & Diff Depth — complete (perf benchmark deferred)
 
 **Goal:** Make large repositories easy to navigate.
 
 Scope:
 
-- [ ] Commit search/filter: message, author, path; incremental filtering.
-- [ ] File history for a path and blame view (read-only first).
-- [ ] Hunk staging and line staging in the diff view.
-- [ ] Side-by-side diff toggle and hide-whitespace option.
-- [ ] Image diff preview for common formats.
-- [ ] Performance pass for large repos: virtualization audit, background commit loading, cap graph work, lazy diffs.
-- [ ] Keyboard shortcuts and a command palette (open repo, new branch, fetch/pull/push, stage all, commit, search commits).
+- [x] Commit filter in the History header: incremental message / author / SHA search over loaded commits (debounced), plus `path:<dir>` search that finds commits touching a path (async via `git log`) and intersects them with the loaded graph.
+- [x] File history dialog (right-click a staged/unstaged file → File history): list of commits touching the path with per-commit diff for that file.
+- [x] Read-only blame dialog (right-click a file → Blame): working-tree lines annotated with short SHA, author, date, line number.
+- [x] Hunk staging: "Stage hunk" button on hunk headers in unstaged file diffs; "Unstage hunk" on staged file diffs (via `git apply --cached` / `--reverse`).
+- [x] Line staging: right-click an added/removed line in an unstaged diff → "Stage line" (rebuilt hunk with recalculated counts; a simple 1-line replacement stages both sides together; disabled while Hide whitespace is on).
+- [x] Side-by-side diff toggle ("Split" checkbox) and "Hide whitespace" toggle (collapses whitespace-only +/- pairs into context for display).
+- [x] Image diff preview: before/after preview for png/jpg/jpeg/gif/bmp/ico/tif in staged or unstaged diffs (WPF-decodable formats; otherwise falls back to the text diff).
+- [x] Command palette (Ctrl+K): Open/Clone/Bitbucket, New Branch, Fetch/Pull/Push, Stage All, Unstage All, Stash All, Add Remote, Add Tag, Search Commits, Write Commit Message, Clear Filter, Toggle Split / Hide Whitespace; keyboard shortcuts Ctrl+K, Ctrl+O, Ctrl+R, Ctrl+F, Ctrl+Enter.
+- [x] Performance work: list virtualization (commits, file history, blame), diff output capped at 4000 lines, path search and Load more run off the UI thread, graph lanes clamped to the cell width, diffs loaded only on selection.
+- [ ] Measure startup/idle-memory and a 50k-commit repository; move initial commit loading fully off the UI thread if needed (deferred to Phase 6 performance/quality pass).
+
+Technical notes:
+
+- `DiffParser.Parse(text, DiffActionMode)` tags hunk headers with `CanStageHunk` / label and body lines with `HunkIndex` / `BodyIndex`; `DiffParser.ToSplitRows` builds side-by-side rows; `DiffParser.HideWhitespaceOnlyChanges` collapses whitespace-only edits.
+- `Services/PatchBuilder.cs` parses LibGit2Sharp file patches, builds single-hunk patches, rebuilds hunk headers/counts for line subsets, and pairs simple 1:1 replacements in `ExpandSelection`.
+- `GitService`: `StageHunk` / `UnstageHunk` / `StageLine` (temp patch file + `git apply --cached [--reverse]`, then `RefreshRepository`), `GetCommitsTouchingPath`, `GetFileHistory`, `GetFileCommitDiff`, `GetBlame` (LibGit2Sharp `Blame`), `GetImageVersions` (HEAD/index blobs + working file bytes).
+- New dialogs `FileHistoryDialog`, `BlameDialog`; RepoView diff header toggles render unified/split/image views; line menu chooses the line under the cursor from the visual tree.
 
 Done when:
 
-- Opening a 50k-commit repo remains responsive (no UI freeze > 200ms per interaction, initial load < 1s on the target machine).
+- Large repositories can be searched and navigated comfortably; hunk/line staging and split diffs work on real repos.
+
+Verified with a scratch-repo integration test: hunk stage/unstage round-trip, line staging (pure addition + paired replacement producing a clean `git apply` patch and empty unstaged diff), file history + per-file commit diff, blame line numbering, path filter, whitespace hiding, split row construction, image version loading (untracked/staged), and headless XAML load of all new dialogs and main views.
+
+Deferred: 50k-commit benchmark; WebP image preview (not decodable by WPF natively); line-level unstaging; file history from commit file lists (currently from staged/unstaged files).
 
 ---
 
@@ -216,8 +230,8 @@ Done when:
 | 2 | Bitbucket Cloud connect + repo picker + clone | Complete |
 | 3 | Discard, amend, undo, stash, tags, commit details | Complete |
 | 4 | Branch delete/rename, merge, rebase, cherry-pick, conflicts | Complete |
-| 5 | Search, blame, hunk/line staging, side-by-side, shortcuts | Next |
-| 6 | Tests, settings, file watching, logging, installer | Planned |
+| 5 | Search, blame, hunk/line staging, side-by-side, shortcuts | Complete (perf benchmark deferred) |
+| 6 | Tests, settings, file watching, logging, installer | Next |
 | 7 | Extra providers, PRs, worktrees, interactive rebase | Ideas |
 
-**Immediate next step:** Phase 5 — commit search/filter, file history, blame, hunk/line staging, side-by-side diff and hide-whitespace, keyboard shortcuts, and a large-repo performance pass.
+**Immediate next step:** Phase 6 — automated tests, settings (theme/clone folder/confirmations/refresh-on-focus), file watching auto-refresh, logging, unified settings file, installer/packaging, README, and the deferred performance benchmark.

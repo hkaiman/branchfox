@@ -6,7 +6,8 @@
         mc:Ignorable="d"
         Title="BranchFox" Height="840" Width="1320" MinHeight="600" MinWidth="940"
         Background="#0F1117" FontFamily="Segoe UI" WindowStartupLocation="CenterScreen"
-        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" SnapsToDevicePixels="True">
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <Style x:Key="TabCloseButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -26,6 +27,28 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#2E3B4E"/>
                                 <Setter Property="Foreground" Value="#E6EDF3"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PaletteRow" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1A2230"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1E2B42"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -123,8 +146,39 @@
                         <Button Content="Open from Bitbucket…" Click="Bitbucket_Click" Style="{StaticResource PrimaryButton}" Padding="18,8" FontSize="13"/>
                     </StackPanel>
                     <TextBlock Text="or run  BranchFox.exe C:\path\to\repo" Foreground="#5B6779" FontSize="11" HorizontalAlignment="Center" Margin="0,16,0,0" FontFamily="Consolas"/>
+                    <TextBlock Text="Press Ctrl+K for the command palette" Foreground="#5B6779" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                 </StackPanel>
             </Grid>
+        </Grid>
+
+        <!-- Command palette overlay -->
+        <Grid x:Name="PaletteOverlay" Grid.RowSpan="2" Background="#B00B0E14" Visibility="Collapsed" Panel.ZIndex="20" MouseDown="PaletteOverlay_MouseDown">
+            <Border Width="560" MaxHeight="400" VerticalAlignment="Top" Margin="0,90,0,0" Background="#12171F" BorderBrush="#2A3748" BorderThickness="1" CornerRadius="8" Padding="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBox x:Name="PaletteBox" Style="{StaticResource InputBox}" BorderThickness="0" FontSize="13" Padding="6,6" TextChanged="PaletteBox_TextChanged"/>
+                    <ListBox x:Name="PaletteList" Grid.Row="1" Margin="0,8,0,0" MaxHeight="300" Background="Transparent" BorderThickness="0"
+                             ItemContainerStyle="{StaticResource PaletteRow}"
+                             MouseDoubleClick="PaletteList_MouseDoubleClick"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding Title}" Foreground="#E6EDF3" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Shortcut}" Foreground="#6E7A8C" FontFamily="Consolas" FontSize="10.5" Margin="14,0,0,0"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Window>
