@@ -13,7 +13,10 @@
         <TextBlock Text="Remote name" Style="{StaticResource FieldLabel}"/>
         <TextBox x:Name="NameBox" Style="{StaticResource InputBox}" Text="origin"/>
 
-        <TextBlock Text="Remote URL" Style="{StaticResource FieldLabel}" Margin="0,12,0,4"/>
+        <DockPanel Margin="0,12,0,4">
+            <TextBlock Text="Remote URL" Style="{StaticResource FieldLabel}" Margin="0" DockPanel.Dock="Left"/>
+            <Button Content="Browse Bitbucket…" Click="BrowseBitbucket_Click" Style="{StaticResource LinkButton}" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,2"/>
+        </DockPanel>
         <TextBox x:Name="UrlBox" Style="{StaticResource InputBox}"/>
 
         <TextBlock x:Name="ErrorText" Foreground="#F85149" FontSize="11.5" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>

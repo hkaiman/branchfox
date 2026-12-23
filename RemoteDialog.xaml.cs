@@ -32,6 +32,16 @@ public partial class RemoteDialog : Window
         return dialog.ShowDialog() == true ? dialog.Result : null;
     }
 
+    private void BrowseBitbucket_Click(object sender, RoutedEventArgs e)
+    {
+        var repo = BitbucketDialog.ShowPicker(this);
+        if (repo == null)
+            return;
+
+        UrlBox.Text = repo.CloneUrl;
+        ErrorText.Visibility = Visibility.Collapsed;
+    }
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         var name = NameBox.Text.Trim();

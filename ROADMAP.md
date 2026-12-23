@@ -65,29 +65,34 @@ Verified with an integration smoke test against a bare remote: clone, tracking, 
 
 ---
 
-## Phase 2 — Bitbucket Integration
+## Phase 2 — Bitbucket Integration — complete
 
 **Goal:** Browse and open Bitbucket Cloud repositories without leaving BranchFox.
 
 Scope:
 
-- [ ] Settings: Bitbucket connection (workspace + auth). Prefer Bitbucket OAuth consumer flow for Cloud; support app password as a fallback. Store secrets only in Windows Credential Manager.
-- [ ] "Open from Bitbucket" picker: list repos in the workspace (name, slug, private/public, updated), filter box, refresh.
-- [ ] Clone selected Bitbucket repo into a chosen folder and open it as a tab.
-- [ ] "Add Bitbucket remote" on an existing repo: pick one of the workspace repos and add it as `origin` (or named remote).
-- [ ] Rate-limit and offline handling; clear message when not connected.
-- [ ] Optional in this phase: Bitbucket Server/Data Center base URL + personal access token (defer if Cloud-only is enough).
+- [x] Settings: Bitbucket connection (workspace + API token). Atlassian API tokens with scopes replace app passwords (app passwords ended June 9 2026); token stored in Windows Credential Manager via `CredentialStore`, workspace slug in `%AppData%\BranchFox\bitbucket.json`. OAuth consumer flow is deferred (needs a registered Atlassian OAuth app + redirect handling).
+- [x] "Open from Bitbucket" (`BitbucketDialog`): connect form (workspace, API token, link to Atlassian token page), then repo list with filter box, refresh, private/public pills, description, updated date.
+- [x] Clone selected Bitbucket repo into a chosen folder via the existing `CloneDialog`, opened as a tab on success.
+- [x] "Add Bitbucket remote": `RemoteDialog` → "Browse Bitbucket…" opens the picker and fills the clone URL; adding a remote auto-fetches.
+- [x] Git HTTPS authentication with the same token: `GitRunner` injects `http.https://bitbucket.org/.extraheader` (Basic, user `x-bitbucket-api-token-auth`) via environment config (`GIT_CONFIG_COUNT`), so clone/fetch/pull/push work without the token ever being written to the remote URL or `.git/config`.
+- [x] Rate-limit (429), 401/403/404, offline/network, and unexpected-response handling with clear messages; loading/empty/error states in the picker; cancel support.
+- [ ] Bitbucket Server / Data Center base URL + personal access token (deferred; Cloud only for now).
 
 Technical notes:
 
-- Bitbucket Cloud REST API v2 (`https://api.bitbucket.org/2.0/...`); clone URL: `https://bitbucket.org/{workspace}/{slug}.git`.
-- Keep the integration behind an interface (e.g., `IHostingProvider`) so GitHub/GitLab can be added later without touching `RepoView`.
-- Do not embed OAuth secrets in the repo; use a local config file outside source control or DPAPI.
+- `Services/BitbucketService.cs` uses Bitbucket Cloud REST API v2 (`/2.0/repositories/{workspace}?pagelen=100&sort=-updated_on`, follows `next` up to 25 pages) with `Bearer` API-token auth (supported since Aug 2026). `ParseRepository` / `MapError` are pure and unit-testable.
+- `Services/BitbucketConfigStore.cs` keeps non-secret workspace config in JSON and the token only in Windows Credential Manager (target `BranchFox:bitbucket`); `Disconnect` deletes both.
+- `Services/CredentialStore.cs` wraps `CredWriteW` / `CredReadW` / `CredDeleteW` (generic credential, local machine persistence).
+- `BitbucketDialog` supports two modes: Clone (returns `ClonedPath`) and Pick (returns `BitbucketRepo` for adding a remote).
+- Future providers (GitHub/GitLab) should follow the same pattern or an `IHostingProvider` abstraction when a second provider is added.
 
 Done when:
 
 - A user can connect a Bitbucket workspace, see their repos, clone one in two clicks, and push a commit to it.
 - Disconnecting removes cached secrets.
+
+Verified headlessly: Credential Manager save/read/delete roundtrip, repo JSON parsing (HTTPS + SSH links, fallback clone URL, private/public, dates), error mappings, and XAML instantiation of `BitbucketDialog`, `CloneDialog`, `RemoteDialog`, and `MainWindow`. Live API/clone requires the user's own Bitbucket workspace + API token.
 
 ---
 
@@ -194,11 +199,11 @@ Done when:
 |---|---|---|
 | 0 | Local Git client, dark UI, tabs, branding | Complete |
 | 1 | Clone, remotes, fetch/pull/push, auth via GCM | Complete |
-| 2 | Bitbucket Cloud connect + repo picker + clone | Next |
-| 3 | Discard, amend, undo, stash, tags, commit details | Planned |
+| 2 | Bitbucket Cloud connect + repo picker + clone | Complete |
+| 3 | Discard, amend, undo, stash, tags, commit details | Next |
 | 4 | Branch delete/rename, merge, rebase, cherry-pick, conflicts | Planned |
 | 5 | Search, blame, hunk/line staging, side-by-side, shortcuts | Planned |
 | 6 | Tests, settings, file watching, logging, installer | Planned |
 | 7 | Extra providers, PRs, worktrees, interactive rebase | Ideas |
 
-**Immediate next step:** Phase 2 — Bitbucket Cloud connection (OAuth / app password stored in Windows Credential Manager), workspace repo picker, clone from Bitbucket, and "add Bitbucket remote" on existing repos, behind an `IHostingProvider` abstraction.
+**Immediate next step:** Phase 3 — everyday Git operations: discard changes, amend, undo last local commit, stash management, tags, and a commit details view.

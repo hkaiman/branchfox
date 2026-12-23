@@ -71,3 +71,17 @@ public sealed class PushInfo
     public string? Remote { get; init; }
     public bool SetUpstream { get; init; }
 }
+
+public sealed class BitbucketRepo
+{
+    public string Name { get; init; } = "";
+    public string Slug { get; init; } = "";
+    public string FullName { get; init; } = "";
+    public string Description { get; init; } = "";
+    public string CloneUrl { get; init; } = "";
+    public string WebUrl { get; init; } = "";
+    public bool IsPrivate { get; init; }
+    public DateTimeOffset UpdatedOn { get; init; }
+    public string VisibilityText => IsPrivate ? "Private" : "Public";
+    public string UpdatedText => UpdatedOn == DateTimeOffset.MinValue ? "" : UpdatedOn.ToLocalTime().ToString("d MMM yyyy");
+}

@@ -15,10 +15,6 @@ public sealed class RepoTab
 public partial class MainWindow : Window
 {
     private readonly List<RepoTab> _tabs = new();
-    private static readonly string SettingsDir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BranchFox");
-    private static readonly string TabsFile = System.IO.Path.Combine(SettingsDir, "tabs.txt");
-    private static readonly string LegacyLastRepoFile = System.IO.Path.Combine(SettingsDir, "last-repo.txt");
-    private static readonly string CloneParentFile = System.IO.Path.Combine(SettingsDir, "clone-parent.txt");
 
     public MainWindow()
     {
@@ -54,9 +50,9 @@ public partial class MainWindow : Window
         string? activePath = null;
         try
         {
-            if (File.Exists(TabsFile))
+            if (File.Exists(AppPaths.TabsFile))
             {
-                var lines = File.ReadAllLines(TabsFile)
+                var lines = File.ReadAllLines(AppPaths.TabsFile)
                     .Select(l => l.Trim())
                     .Where(l => l.Length > 0)
                     .ToList();
@@ -66,9 +62,9 @@ public partial class MainWindow : Window
                     saved.AddRange(lines);
                 }
             }
-            else if (File.Exists(LegacyLastRepoFile))
+            else if (File.Exists(AppPaths.LegacyLastRepoFile))
             {
-                var legacy = File.ReadAllText(LegacyLastRepoFile).Trim();
+                var legacy = File.ReadAllText(AppPaths.LegacyLastRepoFile).Trim();
                 if (legacy.Length > 0)
                 {
                     activePath = legacy;
@@ -170,46 +166,22 @@ public partial class MainWindow : Window
 
     private void Clone_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new CloneDialog(GetCloneParent()) { Owner = this };
+        var dialog = new CloneDialog(AppPaths.GetCloneParent()) { Owner = this };
         if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ClonedPath))
             return;
 
         var parent = System.IO.Path.GetDirectoryName(dialog.ClonedPath);
         if (!string.IsNullOrEmpty(parent))
-            SaveCloneParent(parent);
+            AppPaths.SaveCloneParent(parent);
 
         OpenRepoTab(dialog.ClonedPath, select: true);
     }
 
-    private static string GetCloneParent()
+    private void Bitbucket_Click(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            if (File.Exists(CloneParentFile))
-            {
-                var saved = File.ReadAllText(CloneParentFile).Trim();
-                if (saved.Length > 0 && Directory.Exists(saved))
-                    return saved;
-            }
-        }
-        catch
-        {
-        }
-
-        var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        return Directory.Exists(docs) ? docs : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    }
-
-    private static void SaveCloneParent(string path)
-    {
-        try
-        {
-            Directory.CreateDirectory(SettingsDir);
-            File.WriteAllText(CloneParentFile, path);
-        }
-        catch
-        {
-        }
+        var cloned = BitbucketDialog.ShowForClone(this);
+        if (!string.IsNullOrWhiteSpace(cloned))
+            OpenRepoTab(cloned, select: true);
     }
 
     private void TabsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -264,14 +236,14 @@ public partial class MainWindow : Window
     {
         try
         {
-            Directory.CreateDirectory(SettingsDir);
+            Directory.CreateDirectory(AppPaths.SettingsDir);
             var lines = new List<string>();
             if (TabsList.SelectedItem is RepoTab active)
                 lines.Add(active.Path);
             lines.AddRange(_tabs
                 .Where(t => !ReferenceEquals(t, TabsList.SelectedItem))
                 .Select(t => t.Path));
-            File.WriteAllLines(TabsFile, lines);
+            File.WriteAllLines(AppPaths.TabsFile, lines);
         }
         catch
         {

@@ -225,6 +225,16 @@
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         </Style>
 
+        <Style x:Key="InputPassword" TargetType="PasswordBox">
+            <Setter Property="Background" Value="#0D1117"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="#28323F"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        </Style>
+
         <DataTemplate x:Key="ChangeTemplate">
             <DockPanel>
                 <Border DockPanel.Dock="Left" Background="{Binding StatusBg}" CornerRadius="3" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">

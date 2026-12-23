@@ -30,6 +30,15 @@ public static class GitRunner
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
         psi.Environment["LC_ALL"] = "C";
 
+        var bitbucketToken = BitbucketConfigStore.Token;
+        if (!string.IsNullOrEmpty(bitbucketToken))
+        {
+            var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes("x-bitbucket-api-token-auth:" + bitbucketToken));
+            psi.Environment["GIT_CONFIG_COUNT"] = "1";
+            psi.Environment["GIT_CONFIG_KEY_0"] = "http.https://bitbucket.org/.extraheader";
+            psi.Environment["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + basic;
+        }
+
         using var process = new Process { StartInfo = psi };
         var output = new StringBuilder();
         var gate = new object();
