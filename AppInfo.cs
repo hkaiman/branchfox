@@ -2,7 +2,7 @@ namespace BranchFox;
 
 public static class AppInfo
 {
-    public static string Version { get; } = typeof(AppInfo).Assembly.GetName().Version?.ToString(3) ?? "1.5.4";
+    public static string Version { get; } = typeof(AppInfo).Assembly.GetName().Version?.ToString(3) ?? "1.5.5";
 
 #if FRAMEWORK_DEPENDENT
     public const bool IsLite = true;

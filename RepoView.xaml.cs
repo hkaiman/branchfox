@@ -947,9 +947,6 @@ public partial class RepoView : UserControl
             return;
         }
 
-        if (!ConfirmAction($"Pull from the configured remote into '{_currentBranch}' (fast-forward only)?", "Pull"))
-            return;
-
         await RunGitOperationAsync(
             "Pulling…",
             (progress, ct) => NetworkService.PullAsync(RepoPath, progress, ct),
@@ -971,12 +968,6 @@ public partial class RepoView : UserControl
             ShowError(ex);
             return;
         }
-
-        var pushTarget = push.SetUpstream
-            ? $"'{push.Branch}' to '{push.Remote}' (setting upstream)"
-            : $"'{push.Branch}' to its upstream";
-        if (!ConfirmAction($"Push {pushTarget}?", "Push"))
-            return;
 
         await RunGitOperationAsync(
             "Pushing…",
@@ -1064,9 +1055,6 @@ public partial class RepoView : UserControl
     private void RemoteBranchesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (_busy || RemoteBranchesList.SelectedItem is not RemoteBranchInfo info || string.IsNullOrEmpty(info.ShortName))
-            return;
-
-        if (!ConfirmAction($"Checkout remote branch '{info.FriendlyName}'?", "Checkout remote branch"))
             return;
 
         try
@@ -1710,9 +1698,6 @@ public partial class RepoView : UserControl
         if (_busy || SelectedBranch is not { } branch || branch.IsCurrent)
             return;
 
-        if (!ConfirmAction($"Checkout branch '{branch.Name}'?", "Checkout branch"))
-            return;
-
         try
         {
             _git.Checkout(branch.Name);
@@ -1860,9 +1845,6 @@ public partial class RepoView : UserControl
     private void BranchCheckout_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || SelectedBranch is not { } branch || branch.IsCurrent)
-            return;
-
-        if (!ConfirmAction($"Checkout branch '{branch.Name}'?", "Checkout branch"))
             return;
 
         try
