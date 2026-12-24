@@ -46,6 +46,7 @@ public partial class RepoView : UserControl
     private FileSystemWatcher? _watcher;
     private DispatcherTimer? _watchTimer;
     private List<BranchInfo> _branches = new();
+    private readonly Dictionary<string, bool> _groupExpanded = new(StringComparer.OrdinalIgnoreCase);
     private int _splitChangeCursor = -1;
     private bool _showCommitPage;
 
@@ -469,6 +470,8 @@ public partial class RepoView : UserControl
 
     private void BranchFilter_TextChanged(object sender, TextChangedEventArgs e) => ApplyBranchFilter();
 
+    private BranchInfo? SelectedBranch => (BranchesList.SelectedItem as BranchListItem)?.Branch;
+
     private void ApplyBranchFilter()
     {
         if (BranchesList == null)
@@ -478,10 +481,87 @@ public partial class RepoView : UserControl
         var filtered = query.Length == 0
             ? _branches
             : _branches.Where(b => b.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
-        BranchesList.ItemsSource = filtered;
-        var current = filtered.FirstOrDefault(b => b.IsCurrent) ?? filtered.FirstOrDefault();
-        if (current != null)
-            BranchesList.SelectedItem = current;
+
+        var items = new List<BranchListItem>();
+        foreach (var branch in filtered
+                     .Where(b => !b.Name.Contains('/'))
+                     .OrderByDescending(b => b.IsCurrent)
+                     .ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            items.Add(new BranchListItem { Name = branch.Name, FullName = branch.Name, Branch = branch });
+        }
+
+        var groups = filtered
+            .Where(b => b.Name.Contains('/'))
+            .GroupBy(b => b.Name[..b.Name.IndexOf('/')])
+            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in groups)
+        {
+            var cropped = group.Key.Length + 1;
+            var children = group
+                .Select(b => new BranchListItem
+                {
+                    Name = b.Name.Length > cropped ? b.Name[cropped..] : b.Name,
+                    FullName = b.Name,
+                    IsChild = true,
+                    Branch = b,
+                })
+                .OrderByDescending(i => i.IsCurrent)
+                .ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var containsCurrent = children.Any(i => i.IsCurrent);
+            var expanded = query.Length > 0 ||
+                           (_groupExpanded.TryGetValue(group.Key, out var stored) ? stored : containsCurrent);
+
+            items.Add(new BranchListItem
+            {
+                IsGroup = true,
+                GroupName = group.Key,
+                GroupCount = children.Count,
+                IsExpanded = expanded,
+                HasCurrentChild = containsCurrent,
+            });
+
+            if (expanded)
+                items.AddRange(children);
+        }
+
+        BranchesList.ItemsSource = items;
+        var currentItem = items.FirstOrDefault(i => i.Branch is { IsCurrent: true }) ??
+                          items.FirstOrDefault(i => i.Branch != null);
+        if (currentItem != null)
+            BranchesList.SelectedItem = currentItem;
+    }
+
+    private void BranchesList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var container = ItemsControl.ContainerFromElement(BranchesList, e.OriginalSource as DependencyObject) as ListBoxItem;
+        if (container?.DataContext is BranchListItem { IsGroup: true } group)
+        {
+            if (e.ClickCount <= 1)
+            {
+                _groupExpanded[group.GroupName] = !group.IsExpanded;
+                ApplyBranchFilter();
+            }
+            e.Handled = true;
+        }
+    }
+
+    private void BranchesList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var container = ItemsControl.ContainerFromElement(BranchesList, e.OriginalSource as DependencyObject) as ListBoxItem;
+        if (container?.DataContext is BranchListItem { IsGroup: true })
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (container?.DataContext is BranchListItem item)
+        {
+            BranchesList.SelectedItem = item;
+            container.Focus();
+        }
     }
 
     private static void ToggleSection(Button toggle, FrameworkElement lists) =>
@@ -1604,7 +1684,7 @@ public partial class RepoView : UserControl
 
     private void BranchesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (_busy || BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+        if (_busy || SelectedBranch is not { } branch || branch.IsCurrent)
             return;
 
         try
@@ -1732,7 +1812,7 @@ public partial class RepoView : UserControl
         if (sender is not ContextMenu menu)
             return;
 
-        var branch = BranchesList.SelectedItem as BranchInfo;
+        var branch = SelectedBranch;
         var hasSelection = branch != null;
         var notCurrent = hasSelection && !branch!.IsCurrent;
 
@@ -1753,7 +1833,7 @@ public partial class RepoView : UserControl
 
     private void BranchCheckout_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+        if (_busy || SelectedBranch is not { } branch || branch.IsCurrent)
             return;
 
         try
@@ -1769,7 +1849,7 @@ public partial class RepoView : UserControl
 
     private async void BranchMerge_Click(object sender, RoutedEventArgs e)
     {
-        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+        if (!_git.IsOpen || _busy || SelectedBranch is not { } branch || branch.IsCurrent)
             return;
 
         var confirm = MessageBox.Show(
@@ -1786,7 +1866,7 @@ public partial class RepoView : UserControl
 
     private async void BranchRebase_Click(object sender, RoutedEventArgs e)
     {
-        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+        if (!_git.IsOpen || _busy || SelectedBranch is not { } branch || branch.IsCurrent)
             return;
 
         var confirm = MessageBox.Show(
@@ -1803,7 +1883,7 @@ public partial class RepoView : UserControl
 
     private void BranchRename_Click(object sender, RoutedEventArgs e)
     {
-        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch)
+        if (!_git.IsOpen || _busy || SelectedBranch is not { } branch)
             return;
 
         var owner = OwnerWindow;
@@ -1828,7 +1908,7 @@ public partial class RepoView : UserControl
 
     private async void BranchClearUpstream_Click(object sender, RoutedEventArgs e)
     {
-        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch || !branch.IsTracking)
+        if (!_git.IsOpen || _busy || SelectedBranch is not { } branch || !branch.IsTracking)
             return;
 
         await RunGitCommandAsync(
@@ -1839,7 +1919,7 @@ public partial class RepoView : UserControl
 
     private void BranchDelete_Click(object sender, RoutedEventArgs e)
     {
-        if (!_git.IsOpen || _busy || BranchesList.SelectedItem is not BranchInfo branch || branch.IsCurrent)
+        if (!_git.IsOpen || _busy || SelectedBranch is not { } branch || branch.IsCurrent)
             return;
 
         bool merged;

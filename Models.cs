@@ -22,6 +22,23 @@ public sealed class BranchInfo
     }
 }
 
+public sealed class BranchListItem
+{
+    public bool IsGroup { get; init; }
+    public string GroupName { get; init; } = "";
+    public int GroupCount { get; init; }
+    public bool IsExpanded { get; init; }
+    public bool HasCurrentChild { get; init; }
+    public string Glyph => IsExpanded ? "▾" : "▸";
+    public string CountText => $"({GroupCount})";
+    public string Name { get; init; } = "";
+    public string FullName { get; init; } = "";
+    public bool IsChild { get; init; }
+    public BranchInfo? Branch { get; init; }
+    public bool IsCurrent => Branch?.IsCurrent ?? false;
+    public string SyncText => Branch?.SyncText ?? "";
+}
+
 public enum RepoOperation
 {
     None,
