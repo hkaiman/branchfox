@@ -20,7 +20,7 @@
 
     <StackPanel Margin="20,16,20,18">
         <TextBlock Text="General" Style="{StaticResource SectionHeader}"/>
-        <CheckBox x:Name="ConfirmDestructiveCheck" Content="Confirm destructive actions (discard, delete branch, undo, drop stash, abort)" Style="{StaticResource SettingCheck}" Margin="0,0,0,7"/>
+        <CheckBox x:Name="ConfirmDestructiveCheck" Content="Confirm modifying actions (checkout, pull/push, stash, discard, delete, merge/rebase/cherry-pick/revert, undo, abort, submodule/worktree update)" Style="{StaticResource SettingCheck}" Margin="0,0,0,7"/>
         <CheckBox x:Name="RefreshOnFocusCheck" Content="Refresh the active repository when the window regains focus" Style="{StaticResource SettingCheck}" Margin="0,0,0,7"/>
         <CheckBox x:Name="AutoRefreshCheck" Content="Auto-refresh when files change in the repository (file watcher)" Style="{StaticResource SettingCheck}" Margin="0,0,0,7"/>
         <CheckBox x:Name="SignCommitsCheck" Content="Sign commits with GPG (uses git config user.signingkey; requires gpg)" Style="{StaticResource SettingCheck}"/>

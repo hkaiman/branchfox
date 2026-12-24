@@ -947,6 +947,9 @@ public partial class RepoView : UserControl
             return;
         }
 
+        if (!ConfirmAction($"Pull from the configured remote into '{_currentBranch}' (fast-forward only)?", "Pull"))
+            return;
+
         await RunGitOperationAsync(
             "Pulling…",
             (progress, ct) => NetworkService.PullAsync(RepoPath, progress, ct),
@@ -968,6 +971,12 @@ public partial class RepoView : UserControl
             ShowError(ex);
             return;
         }
+
+        var pushTarget = push.SetUpstream
+            ? $"'{push.Branch}' to '{push.Remote}' (setting upstream)"
+            : $"'{push.Branch}' to its upstream";
+        if (!ConfirmAction($"Push {pushTarget}?", "Push"))
+            return;
 
         await RunGitOperationAsync(
             "Pushing…",
@@ -1055,6 +1064,9 @@ public partial class RepoView : UserControl
     private void RemoteBranchesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (_busy || RemoteBranchesList.SelectedItem is not RemoteBranchInfo info || string.IsNullOrEmpty(info.ShortName))
+            return;
+
+        if (!ConfirmAction($"Checkout remote branch '{info.FriendlyName}'?", "Checkout remote branch"))
             return;
 
         try
@@ -1490,12 +1502,16 @@ public partial class RepoView : UserControl
     {
         if (!_git.IsOpen || _busy)
             return;
+        if (!ConfirmAction("Stash all local changes (including untracked files)?", "Stash all changes"))
+            return;
         await RunGitCommandAsync("Stashing…", new[] { "stash", "push", "-u" }, "Changes stashed");
     }
 
     private async void StashFile_Click(object sender, RoutedEventArgs e)
     {
         if (!_git.IsOpen || _busy || UnstagedList.SelectedItem is not FileChange change)
+            return;
+        if (!ConfirmAction($"Stash changes in '{change.Path}'?", "Stash file"))
             return;
         await RunGitCommandAsync("Stashing…", new[] { "stash", "push", "-u", "--", change.Path }, "File stashed");
     }
@@ -1520,19 +1536,27 @@ public partial class RepoView : UserControl
     {
         if (_busy || StashesList.SelectedItem is not StashInfo stash)
             return;
+        if (!ConfirmAction($"Apply {stash.Ref}?\n\n{stash.Message}", "Apply stash"))
+            return;
         _ = RunStashActionAsync("apply", stash);
     }
 
     private async void StashApply_Click(object sender, RoutedEventArgs e)
     {
-        if (!_busy && StashesList.SelectedItem is StashInfo stash)
-            await RunStashActionAsync("apply", stash);
+        if (_busy || StashesList.SelectedItem is not StashInfo stash)
+            return;
+        if (!ConfirmAction($"Apply {stash.Ref}?\n\n{stash.Message}", "Apply stash"))
+            return;
+        await RunStashActionAsync("apply", stash);
     }
 
     private async void StashPop_Click(object sender, RoutedEventArgs e)
     {
-        if (!_busy && StashesList.SelectedItem is StashInfo stash)
-            await RunStashActionAsync("pop", stash);
+        if (_busy || StashesList.SelectedItem is not StashInfo stash)
+            return;
+        if (!ConfirmAction($"Pop {stash.Ref}?\n\n{stash.Message}\n\nApplies the stash and removes it from the list.", "Pop stash"))
+            return;
+        await RunStashActionAsync("pop", stash);
     }
 
     private async void StashDrop_Click(object sender, RoutedEventArgs e)
@@ -1619,8 +1643,7 @@ public partial class RepoView : UserControl
         if (!_git.IsOpen || _busy || TagsList.SelectedItem is not TagInfo tag)
             return;
 
-        var confirm = MessageBox.Show(OwnerWindow!, $"Delete tag '{tag.Name}'?", "Delete tag", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction($"Delete tag '{tag.Name}'?", "Delete tag"))
             return;
 
         try
@@ -1685,6 +1708,9 @@ public partial class RepoView : UserControl
     private void BranchesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (_busy || SelectedBranch is not { } branch || branch.IsCurrent)
+            return;
+
+        if (!ConfirmAction($"Checkout branch '{branch.Name}'?", "Checkout branch"))
             return;
 
         try
@@ -1836,6 +1862,9 @@ public partial class RepoView : UserControl
         if (_busy || SelectedBranch is not { } branch || branch.IsCurrent)
             return;
 
+        if (!ConfirmAction($"Checkout branch '{branch.Name}'?", "Checkout branch"))
+            return;
+
         try
         {
             _git.Checkout(branch.Name);
@@ -1852,13 +1881,7 @@ public partial class RepoView : UserControl
         if (!_git.IsOpen || _busy || SelectedBranch is not { } branch || branch.IsCurrent)
             return;
 
-        var confirm = MessageBox.Show(
-            OwnerWindow!,
-            $"Merge '{branch.Name}' into the current branch '{_currentBranch}'?",
-            "Merge branch",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction($"Merge '{branch.Name}' into the current branch '{_currentBranch}'?", "Merge branch"))
             return;
 
         await RunGitCommandAsync("Merging…", new[] { "merge", "--no-edit", branch.Name }, $"Merged '{branch.Name}'");
@@ -1869,13 +1892,7 @@ public partial class RepoView : UserControl
         if (!_git.IsOpen || _busy || SelectedBranch is not { } branch || branch.IsCurrent)
             return;
 
-        var confirm = MessageBox.Show(
-            OwnerWindow!,
-            $"Rebase '{_currentBranch}' onto '{branch.Name}'?\n\nThis rewrites commits on '{_currentBranch}'.",
-            "Rebase branch",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction($"Rebase '{_currentBranch}' onto '{branch.Name}'?\n\nThis rewrites commits on '{_currentBranch}'.", "Rebase branch"))
             return;
 
         await RunGitCommandAsync("Rebasing…", new[] { "rebase", branch.Name }, $"Rebased onto '{branch.Name}'");
@@ -1909,6 +1926,9 @@ public partial class RepoView : UserControl
     private async void BranchClearUpstream_Click(object sender, RoutedEventArgs e)
     {
         if (!_git.IsOpen || _busy || SelectedBranch is not { } branch || !branch.IsTracking)
+            return;
+
+        if (!ConfirmAction($"Clear upstream for '{branch.Name}'?", "Clear upstream"))
             return;
 
         await RunGitCommandAsync(
@@ -1956,6 +1976,9 @@ public partial class RepoView : UserControl
         if (!_git.IsOpen || _busy || RemoteBranchesList.SelectedItem is not RemoteBranchInfo info || _currentBranch.Length == 0)
             return;
 
+        if (!ConfirmAction($"Set upstream of '{_currentBranch}' to '{info.FriendlyName}'?", "Set upstream"))
+            return;
+
         await RunGitCommandAsync(
             "Setting upstream…",
             new[] { "branch", $"--set-upstream-to={info.FriendlyName}", _currentBranch },
@@ -1967,13 +1990,7 @@ public partial class RepoView : UserControl
         if (!_git.IsOpen || _busy || CommitsList.SelectedItem is not CommitNode commit)
             return;
 
-        var confirm = MessageBox.Show(
-            OwnerWindow!,
-            $"Cherry-pick {commit.ShortSha} into '{_currentBranch}'?\n\n{commit.Summary}",
-            "Cherry-pick commit",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction($"Cherry-pick {commit.ShortSha} into '{_currentBranch}'?\n\n{commit.Summary}", "Cherry-pick commit"))
             return;
 
         await RunGitCommandAsync("Cherry-picking…", new[] { "cherry-pick", commit.Sha }, $"Cherry-picked {commit.ShortSha}");
@@ -2030,13 +2047,7 @@ public partial class RepoView : UserControl
         if (!_git.IsOpen || _busy || CommitsList.SelectedItem is not CommitNode commit)
             return;
 
-        var confirm = MessageBox.Show(
-            OwnerWindow!,
-            $"Create a revert commit for {commit.ShortSha}?\n\n{commit.Summary}",
-            "Revert commit",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.OK)
+        if (!ConfirmAction($"Create a revert commit for {commit.ShortSha}?\n\n{commit.Summary}", "Revert commit"))
             return;
 
         await RunGitCommandAsync("Reverting…", new[] { "revert", "--no-edit", commit.Sha }, $"Reverted {commit.ShortSha}");

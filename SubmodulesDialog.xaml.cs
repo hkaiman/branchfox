@@ -61,6 +61,15 @@ public partial class SubmodulesDialog : Window
 
     private void UpdateSubmodule(string? path)
     {
+        if (SettingsStore.Current.ConfirmDestructiveActions)
+        {
+            var message = path == null
+                ? "Update all submodules (git submodule update --init --recursive)?"
+                : $"Init / update submodule '{path}'?";
+            if (MessageBox.Show(this, message, "Submodules", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                return;
+        }
+
         ErrorText.Visibility = Visibility.Collapsed;
         UpdateSelectedButton.IsEnabled = false;
         UpdateAllButton.IsEnabled = false;
