@@ -530,6 +530,7 @@ internal static class Program
         _ = new SubmodulesDialog("C:\\temp", new GitService());
         _ = new PullRequestsDialog(new BranchFox.Models.RemoteHostInfo { Provider = "github", Host = "github.com", Owner = "octo", Repo = "demo" }, "");
         _ = new ConflictResolverDialog(new BranchFox.Models.ConflictVersions { Path = "a.txt", Ours = "ours\n", Theirs = "theirs\n" });
+        _ = new RecentReposDialog();
         _ = new InteractiveRebaseDialog("abc1234", new List<BranchFox.Models.RebaseCommitInfo>
         {
             new() { Sha = "1111111111", Summary = "one" },

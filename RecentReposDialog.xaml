@@ -1,0 +1,93 @@
+<Window x:Class="BranchFox.RecentReposDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Recent Repositories" Width="680" Height="540" MinWidth="560" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="#0F1117" FontFamily="Segoe UI"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="RecentRow" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}" BorderBrush="#1C2330" BorderThickness="0,0,0,1">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#1A2230"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bd" Property="Background" Value="#1E2B42"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#12171F" BorderBrush="#1C2330" BorderThickness="0,0,0,1" Padding="14,10">
+            <StackPanel>
+                <TextBlock Text="Recent Repositories" Foreground="#E6EDF3" FontSize="14" FontWeight="SemiBold"/>
+                <TextBlock Text="Repositories you have opened with BranchFox — double-click to open in a tab." Foreground="#8B96A8" FontSize="11.5" Margin="0,3,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <ListBox x:Name="ReposList" Background="#12171F" BorderThickness="0"
+                     ItemContainerStyle="{StaticResource RecentRow}"
+                     SelectionChanged="ReposList_SelectionChanged"
+                     MouseDoubleClick="ReposList_MouseDoubleClick"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <DockPanel>
+                                    <TextBlock Text="{Binding Name}" Foreground="#E6EDF3" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <Border DockPanel.Dock="Right" Background="#3A1618" CornerRadius="4" Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="folder missing" FontSize="9.5" FontWeight="SemiBold" Foreground="#FFA198"/>
+                                    </Border>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Path}" Foreground="#6E7A8C" FontFamily="Consolas" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding WhenText}" Foreground="#6E7A8C" FontSize="10.5" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="EmptyText" Text="No recent repositories yet — open a repository first." Foreground="#6E7A8C" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#12171F" BorderBrush="#1C2330" BorderThickness="0,1,0,0" Padding="14,10">
+            <DockPanel>
+                <Button x:Name="RemoveButton" Content="Remove from list" Click="Remove_Click" Style="{StaticResource GhostButton}" Foreground="#F85149" DockPanel.Dock="Left" IsEnabled="False"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                    <Button Content="Close" Click="Close_Click" Style="{StaticResource GhostButton}" Margin="0,0,8,0" Padding="14,7" IsCancel="True"/>
+                    <Button x:Name="OpenButton" Content="Open in Tab" Click="Open_Click" Style="{StaticResource PrimaryButton}" Padding="16,7" IsEnabled="False"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

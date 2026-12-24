@@ -33,6 +33,29 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="RecentRowButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#E6EDF3"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" BorderBrush="#1C2330" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#161D28"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#2A3748"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="PaletteRow" TargetType="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Padding" Value="10,6"/>
@@ -120,6 +143,7 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
+                <Button DockPanel.Dock="Left" Content="+" Click="RecentRepos_Click" Style="{StaticResource GhostButton}" Padding="9,1" FontSize="15" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Open a recent repository"/>
                 <ListBox x:Name="TabsList" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
                          SelectionChanged="TabsList_SelectionChanged"
                          ItemContainerStyle="{StaticResource TabItemStyle}"
@@ -182,6 +206,27 @@
                         <Button Content="Open Repository" Click="OpenRepo_Click" Style="{StaticResource GhostButton}" Padding="18,8" FontSize="13" Margin="0,0,8,0"/>
                         <Button Content="Clone Repository…" Click="Clone_Click" Style="{StaticResource GhostButton}" Padding="18,8" FontSize="13" Margin="0,0,8,0"/>
                         <Button Content="Open from Hosting…" Click="Bitbucket_Click" Style="{StaticResource PrimaryButton}" Padding="18,8" FontSize="13"/>
+                    </StackPanel>
+                    <StackPanel x:Name="WelcomeRecentPanel" HorizontalAlignment="Center" Width="520" Margin="0,24,0,0" Visibility="Collapsed">
+                        <TextBlock Text="Recent repositories" Foreground="#8B96A8" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Left" Margin="2,0,0,6"/>
+                        <ItemsControl x:Name="WelcomeRecentList">
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Click="WelcomeRecent_Click" Tag="{Binding Path}" Style="{StaticResource RecentRowButton}" Margin="0,0,0,5">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" Foreground="#E6EDF3" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Path}" Foreground="#6E7A8C" FontFamily="Consolas" FontSize="10.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="All recent repositories…" Click="RecentRepos_Click" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                     </StackPanel>
                     <TextBlock Text="or run  BranchFox.exe C:\path\to\repo" Foreground="#5B6779" FontSize="11" HorizontalAlignment="Center" Margin="0,16,0,0" FontFamily="Consolas"/>
                     <TextBlock Text="Press Ctrl+K for the command palette" Foreground="#5B6779" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0"/>

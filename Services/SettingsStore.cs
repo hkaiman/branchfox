@@ -16,6 +16,14 @@ public sealed class AppSettings
     public bool SignCommits { get; set; }
     public List<string> RecentCommitMessages { get; set; } = new();
     public List<string> RecentPaletteCommands { get; set; } = new();
+    public List<RecentRepoEntry> RecentRepos { get; set; } = new();
+}
+
+public sealed class RecentRepoEntry
+{
+    public string Path { get; set; } = "";
+    public string Name { get; set; } = "";
+    public DateTime LastOpenedUtc { get; set; }
 }
 
 public static class SettingsStore
@@ -49,6 +57,7 @@ public static class SettingsStore
         settings.OpenTabs ??= new List<string>();
         settings.RecentCommitMessages ??= new List<string>();
         settings.RecentPaletteCommands ??= new List<string>();
+        settings.RecentRepos ??= new List<RecentRepoEntry>();
 
         MigrateLegacy(settings);
         return settings;
@@ -112,6 +121,30 @@ public static class SettingsStore
         catch
         {
         }
+    }
+
+    public static void AddRecentRepo(string path, string name)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        var list = Current.RecentRepos;
+        list.RemoveAll(r => string.Equals(r.Path, path, StringComparison.OrdinalIgnoreCase));
+        list.Insert(0, new RecentRepoEntry
+        {
+            Path = path,
+            Name = string.IsNullOrWhiteSpace(name) ? System.IO.Path.GetFileName(path) : name,
+            LastOpenedUtc = DateTime.UtcNow,
+        });
+        if (list.Count > 20)
+            list.RemoveRange(20, list.Count - 20);
+        Save();
+    }
+
+    public static void RemoveRecentRepo(string path)
+    {
+        Current.RecentRepos.RemoveAll(r => string.Equals(r.Path, path, StringComparison.OrdinalIgnoreCase));
+        Save();
     }
 
     public static void AddRecentCommitMessage(string message)

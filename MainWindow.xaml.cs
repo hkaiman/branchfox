@@ -55,6 +55,12 @@ public partial class MainWindow : Window
         public string Keys { get; init; } = "";
     }
 
+    private sealed class WelcomeRecentItem
+    {
+        public string Name { get; init; } = "";
+        public string Path { get; init; } = "";
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -117,7 +123,7 @@ public partial class MainWindow : Window
         }
 
         foreach (var path in saved.Distinct(StringComparer.OrdinalIgnoreCase))
-            OpenRepoTab(path, select: false);
+            OpenRepoTab(path, select: false, recordRecent: false);
 
         if (!SelectPath(activePath))
             SelectPath(saved.FirstOrDefault());
@@ -161,12 +167,14 @@ public partial class MainWindow : Window
             OpenRepoTab(dialog.FolderName, select: true);
     }
 
-    private RepoTab? OpenRepoTab(string path, bool select)
+    private RepoTab? OpenRepoTab(string path, bool select, bool recordRecent = true)
     {
         var normalized = NormalizePath(path);
         var existing = _tabs.FirstOrDefault(t => string.Equals(NormalizePath(t.Path), normalized, StringComparison.OrdinalIgnoreCase));
         if (existing != null)
         {
+            if (recordRecent)
+                SettingsStore.AddRecentRepo(existing.Path, existing.Name);
             if (select)
                 TabsList.SelectedItem = existing;
             return existing;
@@ -191,6 +199,8 @@ public partial class MainWindow : Window
         view.OpenPathRequested += path => OpenRepoTab(path, select: true);
         var tab = new RepoTab { Path = view.RepoPath, Name = view.RepoName, View = view, IsDirty = view.IsDirty };
         view.DirtyChanged += dirty => tab.IsDirty = dirty;
+        if (recordRecent)
+            SettingsStore.AddRecentRepo(tab.Path, tab.Name);
         _tabs.Add(tab);
         TabsList.Items.Refresh();
 
@@ -331,6 +341,7 @@ public partial class MainWindow : Window
         var commands = new List<PaletteCommand>
         {
             new() { Category = "Repo", Title = "Open Repository…", Shortcut = "Ctrl+O", Run = () => OpenRepo_Click(this, new RoutedEventArgs()) },
+            new() { Category = "Repo", Title = "Recent Repositories…", Run = () => RecentRepos_Click(this, new RoutedEventArgs()) },
             new() { Category = "Repo", Title = "Clone Repository…", Run = () => Clone_Click(this, new RoutedEventArgs()) },
             new() { Category = "Repo", Title = "Open from Hosting (Bitbucket / GitHub / GitLab)…", Run = () => Bitbucket_Click(this, new RoutedEventArgs()) },
             new() { Category = "Repo", Title = "Settings…", Run = () => Settings_Click(this, new RoutedEventArgs()) },
@@ -643,6 +654,36 @@ public partial class MainWindow : Window
     private void UpdateEmptyState()
     {
         WelcomePanel.Visibility = _tabs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_tabs.Count == 0)
+            RefreshRecentUi();
+    }
+
+    private void RefreshRecentUi()
+    {
+        var items = SettingsStore.Current.RecentRepos
+            .Where(r => !string.IsNullOrEmpty(r.Path) && Directory.Exists(r.Path))
+            .Take(6)
+            .Select(r => new WelcomeRecentItem
+            {
+                Name = string.IsNullOrWhiteSpace(r.Name) ? System.IO.Path.GetFileName(r.Path) : r.Name,
+                Path = r.Path,
+            })
+            .ToList();
+        WelcomeRecentList.ItemsSource = items;
+        WelcomeRecentPanel.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RecentRepos_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new RecentReposDialog { Owner = this };
+        if (dialog.ShowDialog() == true && !string.IsNullOrEmpty(dialog.SelectedPath))
+            OpenRepoTab(dialog.SelectedPath, select: true);
+    }
+
+    private void WelcomeRecent_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string path } && Directory.Exists(path))
+            OpenRepoTab(path, select: true);
     }
 
     private void SaveTabs()

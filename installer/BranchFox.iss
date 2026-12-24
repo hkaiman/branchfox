@@ -1,5 +1,5 @@
 #define MyAppName "BranchFox"
-#define MyAppVersion "1.5.5"
+#define MyAppVersion "1.6.0"
 #define MyAppPublisher "BranchFox"
 #define MyAppExeName "BranchFox.exe"
 
